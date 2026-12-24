@@ -131,7 +131,7 @@ export function titleFromFile(file: File, folderName: string, index: number): Li
     title,
     kind: series ? "series" : "movie",
     year: parsed.year || "—",
-    runtime: file.size > 2_000_000_000 ? "2h+" : file.size > 700_000_000 ? "~2h" : "~90m",
+    runtime: "—",
     genre: series ? "Series" : "Home library",
     genres: [series ? "Series" : "Home library", folderName],
     synopsis: `Imported from ${folderName}. File stays on this device — CINEVO only indexes the name.`,

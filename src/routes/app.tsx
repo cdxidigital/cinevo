@@ -1,19 +1,23 @@
-import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { Shell } from "@/components/cinevo/shell";
 import { RoomSwitch } from "@/components/cinevo/rooms";
-import {
-  Toast,
-} from "@/components/cinevo/overlays";
+import { Toast } from "@/components/cinevo/overlays";
 import { Player } from "@/components/cinevo/player";
 import { CastSheet } from "@/components/cinevo/cast-sheet";
 import { Keys } from "@/components/cinevo/keys";
 import { RemoteBridge } from "@/components/cinevo/remote-bridge";
 import { Logo } from "@/components/cinevo/logo";
 import { appDestination, paramFromRoom, roomFromParam } from "@/lib/app-destination";
-import { useCinevo } from "@/lib/cinevo-store";
+import { useCinevo, type Room } from "@/lib/cinevo-store";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { authClient, getBearerToken } from "@/lib/auth/client";
+
+declare module "@tanstack/history" {
+  interface HistoryState {
+    cinevoParent?: Room;
+  }
+}
 
 export const Route = createFileRoute("/app")({
   validateSearch: (search: Record<string, unknown>) => appDestination(search),
@@ -50,6 +54,7 @@ function Cinema() {
   const stopPlay = useCinevo((s) => s.stopPlay);
   const search = Route.useSearch();
   const navigate = useNavigate();
+  const history = useRouter().history;
 
   useEffect(() => {
     const state = useCinevo.getState();
@@ -63,17 +68,28 @@ function Cinema() {
     const latest = useCinevo.getState();
     if (search.watch) {
       if (latest.playingId !== search.watch) play(search.watch);
-      if (latest.selectedId) closeTitle();
+      if (latest.selectedId && latest.playerDock === "full") closeTitle();
     } else if (latest.playingId) {
       stopPlay();
     }
     const afterPlay = useCinevo.getState();
     if (!search.watch && search.title) {
       if (afterPlay.selectedId !== search.title) openTitle(search.title);
-    } else if (afterPlay.selectedId) {
+    } else if (afterPlay.selectedId && (!search.watch || afterPlay.playerDock === "full")) {
       closeTitle();
     }
-  }, [search.room, search.core, search.title, search.watch, setRoom, setCoreOpen, openTitle, closeTitle, play, stopPlay]);
+  }, [
+    search.room,
+    search.core,
+    search.title,
+    search.watch,
+    setRoom,
+    setCoreOpen,
+    openTitle,
+    closeTitle,
+    play,
+    stopPlay,
+  ]);
 
   useEffect(() => {
     try {
@@ -101,9 +117,29 @@ function Cinema() {
         queued = false;
         const latest = useCinevo.getState();
         const room = paramFromRoom(latest.room);
-        const core = latest.coreOpen && latest.coreTab !== "operations" ? latest.coreTab : undefined;
+        const core =
+          latest.coreOpen && latest.coreTab !== "operations" ? latest.coreTab : undefined;
         const watch = latest.playingId || undefined;
         const title = !watch && latest.selectedId ? latest.selectedId : undefined;
+        // Give details and playback one browser history entry. Switching episodes
+        // replaces that entry. Direct links have no in-app parent to pop.
+        const current = new URLSearchParams(window.location.search);
+        const here = current.has("title") || current.has("watch");
+        const opening = Boolean(title || watch);
+        const parent = history.location.state.cinevoParent;
+        if (
+          here &&
+          !opening &&
+          parent === latest.room &&
+          !core &&
+          !latest.settingsOpen &&
+          !latest.noticesOpen &&
+          history.canGoBack()
+        ) {
+          history.back();
+          return;
+        }
+        const push = opening && !here && !current.has("core");
         void navigate({
           to: "/app",
           search: {
@@ -112,11 +148,12 @@ function Cinema() {
             ...(title ? { title } : {}),
             ...(watch ? { watch } : {}),
           },
-          replace: true,
+          replace: !push,
+          state: opening ? { cinevoParent: push ? latest.room : parent } : {},
         });
       });
     });
-  }, [navigate]);
+  }, [navigate, history]);
 
   if (isPending) return <AppSkeleton />;
   if (!user && getBearerToken() && !sessionRetry.current) {

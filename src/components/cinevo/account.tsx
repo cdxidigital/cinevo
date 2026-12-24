@@ -200,7 +200,7 @@ export function LandingAuth() {
   if (isPending || !user) {
     return (
       <div className="flex items-center gap-2">
-        <Link to="/login" search={{ mode: "in" }} className="public-nav__signin max-md:hidden">
+        <Link to="/login" search={{ mode: "in" }} className="public-nav__signin">
           Sign in
         </Link>
         <Link to="/login" search={{ mode: "up" }} className="public-nav__enter">
@@ -212,7 +212,7 @@ export function LandingAuth() {
   return (
     <div className="flex items-center gap-2">
       <Link to="/app" className="public-nav__enter">
-        Enter house
+        Open CINEVO
       </Link>
       <div className="cinevo-account max-md:hidden">
         <UserButton />
@@ -228,9 +228,13 @@ export function UsernameGate() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const ticket = useRef(0);
+  const email = user?.primaryEmail;
+  const displayName = user?.displayName;
+  const accountId = user?.id;
+  const fallback = user?.isDevFallback;
 
   useEffect(() => {
-    if (isPending || !user || user.isDevFallback) return;
+    if (isPending || !accountId || fallback) return;
     if (typeof window !== "undefined" && window.sessionStorage.getItem("cinevo-username-later") === "1") return;
     let cancelled = false;
     const check = async () => {
@@ -243,16 +247,16 @@ export function UsernameGate() {
           setNeeded(false);
           return;
         }
-        const guess = suggestUsername(user.primaryEmail || user.displayName || "");
+        const guess = suggestUsername(email || displayName || "");
         if (guess) {
-          const claimed = await claimUsername({ data: { username: guess, display: user.displayName || guess } });
+          const claimed = await claimUsername({ data: { username: guess, display: displayName || guess } });
           if (cancelled || mine !== ticket.current) return;
           if (claimed.ok) {
             setNeeded(false);
             return;
           }
           const alt = `${guess.slice(0, 14)}${String(Date.now()).slice(-2)}`;
-          const second = await claimUsername({ data: { username: alt, display: user.displayName || alt } });
+          const second = await claimUsername({ data: { username: alt, display: displayName || alt } });
           if (cancelled || mine !== ticket.current) return;
           if (second.ok) {
             setNeeded(false);
@@ -270,7 +274,7 @@ export function UsernameGate() {
       cancelled = true;
       window.clearTimeout(retry);
     };
-  }, [isPending, user?.id, user?.isDevFallback, user?.primaryEmail, user?.displayName]);
+  }, [isPending, accountId, fallback, email, displayName]);
 
   if (!needed) return null;
 

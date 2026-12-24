@@ -7,7 +7,8 @@ export function isPreviewId(id: string | null | undefined) {
   return Boolean(id && id.startsWith(PREVIEW_PREFIX));
 }
 
-const still = "/stills/screen-glow.jpg";
+// Blender Studio project art and credits are listed in public/stills/preview/CREDITS.txt.
+const images = "/stills/preview/";
 
 export const PREVIEW_TITLES: LibraryTitle[] = [
   {
@@ -18,7 +19,7 @@ export const PREVIEW_TITLES: LibraryTitle[] = [
     runtime: "10m",
     genre: "Animation",
     genres: ["Animation", "Comedy"],
-    synopsis: "A short by the Blender Foundation, licensed under Creative Commons. Preview only.",
+    synopsis: "A gentle giant takes on three woodland bullies after they ruin a perfect morning in the meadow.",
     cast: [],
     director: "Sacha Goedegebure",
     studio: "Blender Foundation",
@@ -26,8 +27,8 @@ export const PREVIEW_TITLES: LibraryTitle[] = [
     writers: [],
     rating: 7.4,
     addedAt: "2008-04-10",
-    poster: "/posters/stillwater.jpg",
-    still,
+    poster: images + "big-buck-bunny.webp",
+    still: images + "big-buck-bunny.webp",
     accent: "amber",
     source: "cinevo",
     sourceLabel: "Preview House",
@@ -41,7 +42,7 @@ export const PREVIEW_TITLES: LibraryTitle[] = [
     runtime: "2m",
     genre: "Fantasy",
     genres: ["Fantasy", "Drama"],
-    synopsis: "The Blender Foundation trailer, licensed under Creative Commons. Preview only.",
+    synopsis: "A lone traveller crosses a frozen wilderness in search of the young dragon she once rescued. Watch the trailer for this animated short.",
     cast: [],
     director: "Colin Levy",
     studio: "Blender Foundation",
@@ -49,8 +50,8 @@ export const PREVIEW_TITLES: LibraryTitle[] = [
     writers: [],
     rating: 7.6,
     addedAt: "2010-09-27",
-    poster: "/posters/ember-choir.jpg",
-    still: "/stills/doorway.jpg",
+    poster: images + "sintel.webp",
+    still: images + "sintel.webp",
     accent: "magenta",
     source: "cinevo",
     sourceLabel: "Preview House",
@@ -64,7 +65,7 @@ export const PREVIEW_TITLES: LibraryTitle[] = [
     runtime: "12m",
     genre: "Science Fiction",
     genres: ["Science Fiction"],
-    synopsis: "A short by the Blender Foundation, licensed under Creative Commons. Preview only.",
+    synopsis: "With robots closing in on Amsterdam, a group of survivors tries to save the city by restaging a break-up.",
     cast: [],
     director: "Ian Hubert",
     studio: "Blender Foundation",
@@ -72,8 +73,8 @@ export const PREVIEW_TITLES: LibraryTitle[] = [
     writers: [],
     rating: 7.1,
     addedAt: "2012-09-26",
-    poster: "/posters/quantum-horizon.jpg",
-    still: "/stills/neon-alley.jpg",
+    poster: images + "tears-of-steel.webp",
+    still: images + "tears-of-steel.webp",
     accent: "cyan",
     source: "cinevo",
     sourceLabel: "Preview House",

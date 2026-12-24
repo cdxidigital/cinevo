@@ -1,3 +1,4 @@
+import { measuredRuntime } from "./viewing";
 import { saveThumb } from "./folder-handles";
 import { useCinevo } from "./cinevo-store";
 
@@ -23,7 +24,7 @@ function sidecarImage(file: File, files: File[]) {
   });
 }
 
-export function captureFileStill(file: File) {
+export function captureFileStill(file: File, onDuration?: (seconds:number)=>void) {
   return new Promise<string | null>((resolve) => {
     const url = URL.createObjectURL(file);
     const video = document.createElement("video");
@@ -41,6 +42,7 @@ export function captureFileStill(file: File) {
     video.onerror = () => finish(null);
     video.onloadeddata = () => {
       const duration = video.duration;
+      onDuration?.(duration);
       video.currentTime = Number.isFinite(duration) && duration > 1 ? Math.min(12, duration * 0.12) : 0.1;
     };
     video.onseeked = () => {
@@ -70,10 +72,13 @@ export async function enrichLocalStills(titles: { id: string; path?: string }[],
       const sidecar = sidecarImage(file, files);
       if (!sidecar && captures >= 80) continue;
       if (!sidecar) captures += 1;
-      const url = sidecar ? await fileToDataUrl(sidecar) : await captureFileStill(file);
+      let runtime: string | undefined;
+      const url = sidecar ? await fileToDataUrl(sidecar) : await captureFileStill(file, seconds=>{
+        runtime = measuredRuntime(seconds);
+      });
       if (!url) continue;
       await saveThumb(title.id, url);
-      useCinevo.getState().patchArtwork([{ id: title.id, poster: url, still: url }]);
+      useCinevo.getState().patchArtwork([{ id: title.id, poster: url, still: url, runtime }]);
     }
   };
   await Promise.all([worker(), worker(), worker()]);

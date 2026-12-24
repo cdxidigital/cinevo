@@ -14,7 +14,7 @@ import {
   type DashboardWidgetId,
 } from "./dashboard";
 
-export type Room = "stage" | "browse" | "movies" | "shows" | "sidebar" | "tools";
+export type Room = "stage" | "browse" | "movies" | "shows" | "saved" | "sidebar" | "tools";
 
 export type LibraryView = "grid" | "list" | "hybrid";
 export type LibrarySort = "title" | "year" | "added" | "rating" | "runtime";
@@ -84,6 +84,7 @@ type CinevoState = {
   room: Room;
   selectedId: string | null;
   playingId: string | null;
+  playerDock: "full" | "mini";
   playing: boolean;
   progress: Record<string, number>;
   favorites: string[];
@@ -407,6 +408,7 @@ export const useCinevo = create<CinevoState>()(
   persist(
     (set, get) => ({
       room: "stage",
+      playerDock: "full",
       searchOpen: false,
       libraryQuery: "",
       settingsOpen: false,
@@ -441,13 +443,14 @@ export const useCinevo = create<CinevoState>()(
         set({ room, selectedId: null });
       },
       openTitle: (id) =>
-        set({ selectedId: id, searchOpen: false, settingsOpen: false, coreOpen: false, noticesOpen: false }),
+        set({ selectedId: id, settingsOpen: false, coreOpen: false, noticesOpen: false }),
       closeTitle: () => set({ selectedId: null }),
       play: (id) => {
         const preview = isPreviewId(id);
         const p = get().progress[id] ?? 0;
         set({
           playingId: id,
+          playerDock: "full",
           playing: true,
           selectedId: null,
           progress: p >= 100 ? { ...get().progress, [id]: 0 } : get().progress,
@@ -456,7 +459,7 @@ export const useCinevo = create<CinevoState>()(
             : [{ id: `play-${Date.now()}`, titleId: id, at: Date.now() }, ...get().plays].slice(0, 200),
         });
       },
-      stopPlay: () => set({ playingId: null, playing: false }),
+      stopPlay: () => set({ playingId: null, playing: false, playerDock: "full" }),
       togglePlay: () => {
         const id = get().playingId;
         if (id && (get().progress[id] ?? 0) >= 100) {
@@ -656,7 +659,7 @@ export const useCinevo = create<CinevoState>()(
           localTitles: [...next, ...get().localTitles].slice(0, 2000),
           sources: [{ ...source, count: next.length + (get().localTitles.filter((t) => t.sourceLabel === source.name).length) }, ...sources],
         });
-        get().flash(next.length ? `Added ${next.length} titles from ${source.name}` : "No new video files in that folder");
+        get().flash(next.length ? `Added ${next.length} ${next.length === 1 ? "title" : "titles"} from ${source.name}` : "No new video files in that folder");
         if (next.length) {
           get().notify({
             category: "library",
@@ -944,7 +947,7 @@ export const useCinevo = create<CinevoState>()(
             visits: Array.isArray(p.house?.visits) ? p.house.visits.filter((day) => typeof day === "string").slice(0, 21) : [],
           },
           room:
-            p.room === "browse" || p.room === "movies" || p.room === "shows" || p.room === "sidebar" || p.room === "tools"
+            p.room === "browse" || p.room === "movies" || p.room === "shows" || p.room === "saved" || p.room === "sidebar" || p.room === "tools"
               ? p.room
               : "stage",
           prefs: {

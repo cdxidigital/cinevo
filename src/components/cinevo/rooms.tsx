@@ -1,215 +1,43 @@
-import { ChevronLeft, Clock3, Folder, Library, Play, Search, Server, Star, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
 import {
-  MOODS,
-  byMood,
-  filterCatalog,
-  genresIn,
-  pickFeatured,
-  recentlyAdded,
-  type Title,
-} from "@/lib/catalog";
-import { titleById, useCinevo, progressBands, type LibrarySort, type Room, type SourceFilter } from "@/lib/cinevo-store";
-import { useCurrentUser } from "@/lib/auth/use-current-user";
+  ChevronLeft,
+  Folder,
+  Library,
+  Play,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useState, useRef } from "react";
+import { MOODS, filterCatalog, genresIn, type Title } from "@/lib/catalog";
+import { useCinevo, type LibrarySort, type LibraryView, type Room } from "@/lib/cinevo-store";
+import { Spotlight } from "./spotlight";
+import { LibrarySwitch } from "./shell";
+import { inProgress, minutesOf, viewingRows } from "@/lib/viewing";
 import { mostPlayed, tasteFrom } from "@/lib/house-tools";
-import { isLoopbackUrl } from "@/lib/playback-urls";
 import { useLibrary } from "@/lib/use-library";
-import { findFolder, folderOf, mapFolderNetwork, titlesInFolder, type FolderBranch } from "@/lib/folder-map";
+import {
+  findFolder,
+  folderOf,
+  mapFolderNetwork,
+  titlesInFolder,
+  type FolderBranch,
+} from "@/lib/folder-map";
 import { isGenericArt } from "@/lib/library";
-import { episodeLabel, episodeMark, onDeck, organizeLibrary, sortShows, type PlexShow } from "@/lib/plex-shelf";
+import {
+  episodeLabel,
+  episodeMark,
+  onDeck,
+  organizeLibrary,
+  sortShows,
+  type PlexShow,
+} from "@/lib/plex-shelf";
 import { HouseCard, Onboarding } from "./onboarding";
-import { Rail, ArtImage, CoverImg, LibraryBoard, SeenBar } from "./poster";
+import { Rail, CoverImg, LibraryBoard, SeenBar } from "./poster";
 import { AddLibrary } from "./add-library";
 import { ToolsRoom } from "./tools-room";
 import { nextMark, personalBadges, watchStreak } from "@/lib/milestones";
-import { BrandKicker } from "./logo";
 import { CoreModal, Detail, NoticesOverlay, SearchOverlay, SettingsModal } from "./overlays";
-
-const SOURCES: [SourceFilter, string][] = [
-  ["all", "All"],
-  ["folder", "Folders"],
-  ["plex", "Plex"],
-  ["jellyfin", "Jellyfin"],
-  ["shared", "Shared"],
-];
-
-function houseLink(sources: { kind: string; baseUrl?: string }[], nodeUrl: string, nodeToken: string) {
-  const relay = sources.some((s) => (s.kind === "plex" || s.kind === "jellyfin") && s.baseUrl && !isLoopbackUrl(s.baseUrl));
-  if (relay) return { mode: "relay" as const, label: "Remote server", detail: "Playback stays on the server you connected." };
-  const local =
-    sources.some((s) => s.kind === "folder" || isLoopbackUrl(s.baseUrl)) || Boolean(nodeToken && isLoopbackUrl(nodeUrl));
-  if (local) return { mode: "local" as const, label: "On this device", detail: "Folders and local servers stay in this house." };
-  return { mode: "idle" as const, label: "Nothing connected", detail: "Add a library when you are ready." };
-}
-
-function OsDeck({
-  watching,
-  collections,
-  added,
-  link,
-  onWatch,
-  onCollections,
-  onAdded,
-  onLink,
-}: {
-  watching: number;
-  collections: number;
-  added: number;
-  link: { mode: "local" | "relay" | "idle"; label: string };
-  onWatch: () => void;
-  onCollections: () => void;
-  onAdded: () => void;
-  onLink: () => void;
-}) {
-  const tiles = [
-    { icon: Play, title: "Continue watching", detail: watching ? `${watching} in progress` : "Nothing mid-watch", onClick: onWatch },
-    { icon: Library, title: "My collections", detail: collections === 1 ? "1 shelf" : collections ? `${collections} shelves` : "No shelves yet", onClick: onCollections },
-    { icon: Clock3, title: "Recently added", detail: added ? `${added} new titles` : "Waiting for a library", onClick: onAdded },
-    { icon: Server, title: link.label, detail: link.mode === "idle" ? "Connect a source" : "Ready to play", onClick: onLink },
-  ];
-  return (
-    <div className="os-deck">
-      {tiles.map((tile) => {
-        const Icon = tile.icon;
-        return (
-          <button key={tile.title} type="button" className="os-tile" onClick={tile.onClick}>
-            <span className="os-tile__icon" aria-hidden="true">
-              <Icon size={16} />
-            </span>
-            <span>
-              <b>{tile.title}</b>
-              <small>{tile.detail}</small>
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function HeroActions({
-  onPlay,
-  playLabel,
-  onMore,
-  moreLabel = "More info",
-  extra,
-  playIcon = true,
-}: {
-  onPlay: () => void;
-  playLabel: string;
-  onMore: () => void;
-  moreLabel?: string;
-  extra?: React.ReactNode;
-  playIcon?: boolean;
-}) {
-  return (
-    <div className="house-actions">
-      <button type="button" onClick={onPlay} className="house-btn house-btn--play">
-        {playIcon ? <Play size={16} fill="currentColor" /> : null} {playLabel}
-      </button>
-      <button type="button" onClick={onMore} className="house-btn house-btn--ghost">
-        {moreLabel}
-      </button>
-      {extra}
-    </div>
-  );
-}
-
-function PlatformArc({ quiet = false }: { quiet?: boolean }) {
-  const setRoom = useCinevo((s) => s.setRoom);
-  const setCoreOpen = useCinevo((s) => s.setCoreOpen);
-  const cards = [
-    {
-      title: "Private libraries",
-      copy: "Folders on this computer, Plex, or Jellyfin. Node for disk paths on another machine.",
-      action: "Open",
-      onClick: () => setRoom("sidebar"),
-    },
-    {
-      title: "Friend sharing",
-      copy: "Invite by username. Share Plex and Jellyfin catalogs — playback stays on the original server.",
-      action: "Share",
-      onClick: () => setCoreOpen(true, "sharing"),
-    },
-    {
-      title: "Library care",
-      copy: "Stewardship for the collection. No watch-time scores. No social pressure.",
-      action: "Review",
-      onClick: () => setCoreOpen(true, "stewardship"),
-    },
-    {
-      title: "Consent-led AI",
-      copy: "Ask the titles already in this house. Nothing leaves until you opt in.",
-      action: "Ask",
-      onClick: () => setCoreOpen(true, "ai"),
-    },
-  ];
-  return (
-    <section className="platform-arc">
-      <header>
-        <h2>{quiet ? "Also in this house" : "Start with a library you control."}</h2>
-        {quiet ? null : (
-          <p>Folders, Plex, or Jellyfin. Nothing is added until you choose it. Playback stays on servers you own.</p>
-        )}
-      </header>
-      <div className="platform-arc__grid">
-        {cards.map((card) => (
-          <button key={card.title} type="button" className="arc-card" onClick={card.onClick}>
-            <b>{card.title}</b>
-            <span>{card.copy}</span>
-            <i>{card.action}</i>
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function FolderNetwork({
-  titles,
-  extras,
-  value,
-  onChange,
-}: {
-  titles: { id: string; source?: string; sourceLabel?: string; path?: string; folder?: string }[];
-  extras: { sourceLabel: string; folders?: string[] }[];
-  value: string;
-  onChange: (path: string) => void;
-}) {
-  const trees = useMemo(() => mapFolderNetwork(titles, extras), [titles, extras]);
-  if (!trees.length) return null;
-  const crumbs = value.split("/").filter(Boolean);
-  const current = value ? findFolder(trees, value) : null;
-  const nodes = current ? current.children : trees;
-  return (
-    <div className="folder-network" aria-label="Folder network">
-      <div className="house-sources" role="tablist" aria-label="Folder path">
-        <button type="button" className={value ? "house-chip" : "house-chip is-on"} onClick={() => onChange("")}>
-          All folders
-        </button>
-        {crumbs.map((crumb, index) => {
-          const path = crumbs.slice(0, index + 1).join("/");
-          return (
-            <button key={path} type="button" className={path === value ? "house-chip is-on" : "house-chip"} onClick={() => onChange(path)}>
-              {crumb}
-            </button>
-          );
-        })}
-      </div>
-      {nodes.length ? (
-        <div className="house-sources" role="list" aria-label="Folders here">
-          {nodes.map((node) => (
-            <button key={node.path} type="button" className="house-chip" onClick={() => onChange(node.path)}>
-              <Folder size={14} />
-              {node.name}
-              <span className="folder-network__count">{node.count || node.children.length}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 function branchIds(node: FolderBranch): string[] {
   return [...node.titleIds, ...node.children.flatMap(branchIds)];
@@ -220,7 +48,11 @@ function postersFor(node: FolderBranch, titles: Title[]) {
   const found: string[] = [];
   for (const title of titles) {
     if (!wanted.has(title.id)) continue;
-    const art = !isGenericArt(title.showPoster) ? title.showPoster : !isGenericArt(title.poster) ? title.poster : "";
+    const art = !isGenericArt(title.showPoster)
+      ? title.showPoster
+      : !isGenericArt(title.poster)
+        ? title.poster
+        : "";
     if (!art || found.includes(art)) continue;
     found.push(art);
     if (found.length === 4) break;
@@ -235,7 +67,12 @@ function FolderPosters({ sources }: { sources: string[] }) {
     <span className={`folder-card__art is-${Math.min(live.length, 4) || 0}`}>
       {live.length ? (
         live.map((src) => (
-          <img key={src} src={src} alt="" onError={() => setBroken((list) => (list.includes(src) ? list : [...list, src]))} />
+          <img
+            key={src}
+            src={src}
+            alt=""
+            onError={() => setBroken((list) => (list.includes(src) ? list : [...list, src]))}
+          />
         ))
       ) : (
         <Folder size={28} />
@@ -273,18 +110,31 @@ function FolderBrowser({
   const here = titlesHere(titles, path);
   const crumbs = path.split("/").filter(Boolean);
   if (!trees.length && !here.length) {
-    return <p className="library-empty">No folders in this library yet. Titles will appear here once a scan records their path.</p>;
+    return (
+      <p className="library-empty">
+        No folders in this library yet. Titles will appear here once a scan records their path.
+      </p>
+    );
   }
   return (
     <div className="folder-view">
       <div className="house-sources" role="navigation" aria-label="Folder path">
-        <button type="button" className={path ? "house-chip" : "house-chip is-on"} onClick={() => onOpen("")}>
+        <button
+          type="button"
+          className={path ? "house-chip" : "house-chip is-on"}
+          onClick={() => onOpen("")}
+        >
           <Folder size={14} /> Folders
         </button>
         {crumbs.map((crumb, index) => {
           const next = crumbs.slice(0, index + 1).join("/");
           return (
-            <button key={next} type="button" className={next === path ? "house-chip is-on" : "house-chip"} onClick={() => onOpen(next)}>
+            <button
+              key={next}
+              type="button"
+              className={next === path ? "house-chip is-on" : "house-chip"}
+              onClick={() => onOpen(next)}
+            >
               {crumb}
             </button>
           );
@@ -293,13 +143,20 @@ function FolderBrowser({
       {nodes.length ? (
         <div className="folder-grid">
           {nodes.map((node) => (
-            <button key={node.path} type="button" className="folder-card" onClick={() => onOpen(node.path)}>
+            <button
+              key={node.path}
+              type="button"
+              className="folder-card"
+              onClick={() => onOpen(node.path)}
+            >
               <FolderPosters sources={postersFor(node, titles)} />
               <span className="folder-card__copy">
                 <b>{node.name}</b>
                 <small>
                   {node.count} {node.count === 1 ? "title" : "titles"}
-                  {node.children.length ? ` · ${node.children.length} ${node.children.length === 1 ? "folder" : "folders"}` : ""}
+                  {node.children.length
+                    ? ` · ${node.children.length} ${node.children.length === 1 ? "folder" : "folders"}`
+                    : ""}
                 </small>
               </span>
             </button>
@@ -312,265 +169,271 @@ function FolderBrowser({
 }
 
 export function StageRoom() {
-  const play = useCinevo((s) => s.play);
-  const openTitle = useCinevo((s) => s.openTitle);
-  const bands = useCinevo((s) => progressBands(s.progress));
-  const progress = useMemo(() => useCinevo.getState().progress, [bands]);
+  const library = useLibrary();
+  const progress = useCinevo((s) => s.progress);
   const favorites = useCinevo((s) => s.favorites);
   const tonight = useCinevo((s) => s.tonight);
-  const mood = useCinevo((s) => s.mood);
-  const setRoom = useCinevo((s) => s.setRoom);
-  const enterPreview = useCinevo((s) => s.enterPreview);
-  const aiConsent = useCinevo((s) => s.aiConsent);
+  const plays = useCinevo((s) => s.plays);
+  const collections = useCinevo((s) => s.collections);
   const gamification = useCinevo((s) => s.prefs.gamification);
   const visits = useCinevo((s) => s.house.visits);
   const offlineIds = useCinevo((s) => s.offlineIds);
-  const sourceFilter = useCinevo((s) => s.sourceFilter);
-  const setSourceFilter = useCinevo((s) => s.setSourceFilter);
+  const aiConsent = useCinevo((s) => s.aiConsent);
+  const preview = useCinevo((s) => s.previewHouse);
+  const mood = useCinevo((s) => s.mood);
   const setMood = useCinevo((s) => s.setMood);
-  const sources = useCinevo((s) => s.sources);
-  const nodeUrl = useCinevo((s) => s.nodeUrl);
-  const nodeToken = useCinevo((s) => s.nodeToken);
-  const plays = useCinevo((s) => s.plays);
-  const collections = useCinevo((s) => s.collections);
+  const setRoom = useCinevo((s) => s.setRoom);
+  const active = useCinevo((s) => s.activeSourceId !== "all" || s.sourceFilter !== "all");
   const hydrated = useCinevo((s) => s.hydrated);
-  const library = useLibrary();
-  const [folder, setFolder] = useState("");
-  const visible = useMemo(() => titlesInFolder(library, folder), [library, folder]);
-  const person = useCurrentUser();
-  const hour = new Date().getHours();
-  const hello =
-    hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  const rawName = person && !person.isDevFallback ? person.displayName?.split(" ")[0] : "";
-  const who = rawName && !rawName.includes("@") && !/\d{4,}/.test(rawName) ? rawName : "";
-
-  const pool = byMood(mood, visible);
-  const hero = pickFeatured({ mood, progress, tonight, pool: visible.length ? visible : library });
-  const heroProgress = hero ? progress[hero.id] ?? 0 : 0;
-  const continueWatching = visible.filter((t) => {
-    const p = progress[t.id];
-    return p != null && p > 0 && p < 100;
-  });
-  const shelf = useMemo(() => organizeLibrary(visible), [visible]);
-  const deck = useMemo(() => onDeck(shelf.shows, progress), [shelf.shows, progress]);
-  const addedMovies = recentlyAdded(12, byMood(mood, shelf.movies));
-  const addedTv = recentlyAdded(12, shelf.shows.flatMap((show) => show.episodes));
-  const addedIds = new Set(addedMovies.map((t) => t.id));
-  const myList = visible.filter((t) => favorites.includes(t.id));
-  const taste = useMemo(() => tasteFrom(visible, favorites, progress), [visible, favorites, progress]);
+  const rows = useMemo(
+    () => viewingRows(library, progress, plays, tonight),
+    [library, progress, plays, tonight],
+  );
+  const byId = useMemo(() => new Map(library.map((t) => [t.id, t])), [library]);
+  const saved = library.filter((t) => favorites.includes(t.id));
+  const played = useMemo(
+    () =>
+      mostPlayed(library, plays, 10)
+        .filter((row) => row.count > 1)
+        .map((row) => row.title),
+    [library, plays],
+  );
+  const interests = useMemo(
+    () => tasteFrom(library, favorites, progress),
+    [library, favorites, progress],
+  );
   const suggestions = useMemo(() => {
-    const base = pool.filter((t) => !favorites.includes(t.id) && !addedIds.has(t.id));
-    if (!taste.length) return base.slice(0, 12);
-    const weight = new Map(taste.map((item) => [item.genre, item.count]));
-    const score = (title: Title) =>
-      (title.genres?.length ? title.genres : [title.genre]).reduce((n, genre) => n + (weight.get(genre) ?? 0), 0);
-    return [...base].sort((a, b) => score(b) - score(a)).slice(0, 12);
-  }, [pool, favorites, addedIds, taste]);
-  const played = useMemo(() => mostPlayed(visible, plays, 10).map((row) => row.title), [visible, plays]);
-  const queued = tonight
-    .map((id) => titleById(id))
-    .filter((t): t is Title => Boolean(t));
-
-  const still = hero?.still || "/stills/neon-alley.jpg";
-  const link = houseLink(sources, nodeUrl, nodeToken);
-
+    const weights = new Map(interests.map((item) => [item.genre, item.count]));
+    const score = (t: Title) => (t.genres || []).reduce((n, g) => n + (weights.get(g) ?? 0), 0);
+    const genres = MOODS.find((m) => m.id === mood)?.genres || [];
+    return library
+      .filter(
+        (t) =>
+          !progress[t.id] &&
+          (mood === "all"
+            ? score(t) > 0 && !favorites.includes(t.id)
+            : [t.genre, ...(t.genres || [])].some((genre) => genres.includes(genre))),
+      )
+      .sort((a, b) => score(b) - score(a))
+      .slice(0, 12);
+  }, [interests, mood, library, progress, favorites]);
+  if (!hydrated)
+    return (
+      <p className="screen-loading" role="status">
+        Opening your library…
+      </p>
+    );
+  if (!library.length && !active) return <Onboarding />;
+  if (!library.length)
+    return (
+      <div className="screen-home">
+        <EmptyResults heading="No titles in this source" reset={resetLibrary} />
+      </div>
+    );
   return (
-    <div className="house-home">
-      <section className="house-hero" aria-labelledby="featured-title">
-        <ArtImage src={still} fallback="/stills/neon-alley.jpg" className="house-hero__art" eager />
-        <div className="house-hero__shade" />
-        <div className="house-hero__copy">
-          <p className="house-hello">{who ? `${hello}, ${who}` : hello}</p>
-          {hero ? (
-            <p className="house-kicker">{hero.kind === "series" ? "Series" : "Film"}</p>
-          ) : (
-            <BrandKicker>Private by design</BrandKicker>
-          )}
-          <h1 id="featured-title">{hero ? hero.title : "Your media. Your moment."}</h1>
-          {hero ? (
-            <>
-              <p className="house-meta">
-                <span>{hero.year}</span>
-                <i />
-                <span>{hero.runtime}</span>
-                <i />
-                <span>{hero.genre}</span>
-                {hero.rating > 0 ? (
-                  <>
-                    <i />
-                    <span>
-                      <Star size={12} className="inline text-cine-amber" fill="currentColor" /> {hero.rating.toFixed(1)}
-                    </span>
-                  </>
-                ) : null}
-              </p>
-              <p className="lede lede--clamp">{hero.synopsis}</p>
-              <HeroActions
-                onPlay={() => play(hero.id)}
-                playLabel={heroProgress > 0 && heroProgress < 100 ? "Resume" : "Play"}
-                onMore={() => openTitle(hero.id)}
-              />
-            </>
-          ) : (
-            <>
-              <p className="lede">
-                {hydrated
-                  ? "Connect Plex, Jellyfin, a folder on this computer, or Node. Your titles appear here — nothing is published, and nothing is filled in for you."
-                  : "Opening your house…"}
-              </p>
-              {hydrated ? (
-                <HeroActions
-                  onPlay={() => setRoom("sidebar")}
-                  playLabel="Add library"
-                  playIcon={false}
-                  onMore={() => enterPreview()}
-                  moreLabel="Enter Preview House"
-                />
-              ) : (
-                <div className="mt-8 h-11 w-48 animate-pulse rounded-md bg-cine-surface" />
-              )}
-            </>
-          )}
-        </div>
-      </section>
-
-      <div className="os-body">
-        <div className="house-stage">
-          {library.length ? (
-            <>
-              {gamification ? (
-                <HouseMarks titles={visible} progress={progress} favorites={favorites} offlineIds={offlineIds} plays={plays.length} visits={visits} />
-              ) : null}
-
-              <div className="house-rails">
-                {continueWatching.length ? <Rail heading="Continue" titles={continueWatching} wide /> : null}
-                {deck.length ? <Rail heading="On deck" titles={deck} wide /> : null}
-                {queued.length ? <Rail heading="Up next" titles={queued} wide /> : null}
-              </div>
-
-              <div className="house-filters">
-                {sources.length > 1 ? (
-                  <div className="house-sources" role="tablist" aria-label="Sources">
-                    {SOURCES.map(([id, label]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        role="tab"
-                        aria-selected={sourceFilter === id}
-                        onClick={() => setSourceFilter(id)}
-                        className={sourceFilter === id ? "house-chip is-on" : "house-chip"}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-                <div className="house-sources" role="tablist" aria-label="Mood">
+    <div className="screen-home">
+      <Spotlight titles={rows.featured} />
+      <div className="home-rows">
+        <Rail heading="Continue Watching" titles={rows.resume} wide />
+        <Rail heading="Next Episodes" titles={rows.next} wide />
+        <Rail heading="Tonight’s Queue" titles={rows.queue} wide />
+        <Rail
+          heading={preview ? "Preview Movies" : "Recently Added Movies"}
+          titles={rows.movies}
+          wide={preview}
+        />
+        <Rail heading="Recently Added TV Shows" titles={rows.shows} />
+        <Rail heading="My List" titles={saved} />
+        {collections.map((c) => (
+          <Rail
+            key={c.id}
+            heading={c.name}
+            titles={c.titleIds.flatMap((id) => byId.get(id) ?? [])}
+          />
+        ))}
+        {preview ? (
+          <p className="credits-line">
+            Preview library · Films and artwork © Blender Foundation.{" "}
+            <a href="/stills/preview/CREDITS.txt" target="_blank" rel="noreferrer">
+              Credits & licences
+            </a>
+          </p>
+        ) : (
+          <>
+            <Rail heading="Most Played" titles={played} />
+            {library.length > 4 && (
+              <section className="mood-row">
+                <div
+                  className="mood-options"
+                  role="group"
+                  aria-label="Filter recommendations by mood"
+                >
                   {MOODS.map((m) => (
                     <button
                       key={m.id}
                       type="button"
-                      role="tab"
-                      aria-selected={mood === m.id}
+                      aria-pressed={mood === m.id}
                       onClick={() => setMood(m.id)}
-                      className={mood === m.id ? "house-chip is-on" : "house-chip"}
                     >
-                      {m.label}
+                      {m.id === "all" ? "For you" : m.label}
                     </button>
                   ))}
                 </div>
-                <FolderNetwork
+                <Rail
+                  heading={mood === "all" ? "More Like Your Favourites" : "Explore by Mood"}
+                  titles={suggestions}
+                  empty={
+                    mood === "all"
+                      ? "Save or watch a title to see similar picks here."
+                      : "No unwatched matches. Try another mood."
+                  }
+                />
+              </section>
+            )}
+            {aiConsent && <PrivateShelves titles={library} />}
+            {gamification && (
+              <details className="viewing-record">
+                <summary>Viewing activity</summary>
+                <HouseMarks
                   titles={library}
-                  extras={sources.map((source) => ({ sourceLabel: source.name, folders: source.folders }))}
-                  value={folder}
-                  onChange={setFolder}
+                  progress={progress}
+                  favorites={favorites}
+                  offlineIds={offlineIds}
+                  plays={plays.length}
+                  visits={visits}
                 />
-              </div>
-
-              {aiConsent ? <PrivateShelves titles={visible} /> : null}
-
-              <div className="house-library">
                 <HouseCard />
-                <OsDeck
-                  watching={continueWatching.length}
-                  collections={collections.length}
-                  added={addedMovies.length}
-                  link={link}
-                  onWatch={() => (continueWatching[0] ? play(continueWatching[0].id) : setRoom("movies"))}
-                  onCollections={() => setRoom("movies")}
-                  onAdded={() => setRoom("movies")}
-                  onLink={() => setRoom("sidebar")}
-                />
-                <div className="house-rails">
-                  {played.length ? <Rail heading="Most played here" titles={played} /> : null}
-                  {addedMovies.length ? <Rail heading="Recently added movies" titles={addedMovies} /> : null}
-                  {addedTv.length ? <Rail heading="Recently added TV" titles={addedTv} /> : null}
-                  {suggestions.length ? (
-                    <Rail
-                      heading={aiConsent ? "For you · from genres you already play" : "For you"}
-                      titles={suggestions}
-                    />
-                  ) : null}
-                  {myList.length ? <Rail heading="My List" titles={myList} /> : null}
-                  {collections.map((collection) => {
-                    const titles = collection.titleIds
-                      .map((id) => library.find((title) => title.id === id))
-                      .filter((title): title is NonNullable<typeof title> => Boolean(title));
-                    if (!titles.length) return null;
-                    return <Rail key={collection.id} heading={collection.name} titles={titles} />;
-                  })}
-                </div>
-                <PlatformArc quiet />
-              </div>
-            </>
-          ) : (
-            <div className="house-library">
-              <HouseCard />
-              <PlatformArc />
-            </div>
-          )}
+              </details>
+            )}
+          </>
+        )}
+        <div className="library-footer">
+          {!preview && <LibrarySwitch />}
+          <button
+            type="button"
+            className="house-btn house-btn--ghost"
+            onClick={() => (preview ? useCinevo.getState().leavePreview() : setRoom("sidebar"))}
+          >
+            <Plus size={18} />
+            Add library
+          </button>
         </div>
       </div>
     </div>
   );
 }
 
+function resetLibrary() {
+  useCinevo.setState({ sourceFilter: "all", activeSourceId: "all", libraryQuery: "" });
+}
+
+function EmptyResults({
+  heading,
+  reset,
+  saved = false,
+}: {
+  heading: string;
+  reset?: () => void;
+  saved?: boolean;
+}) {
+  const setRoom = useCinevo((s) => s.setRoom);
+  const preview = useCinevo((s) => s.previewHouse);
+  const leavePreview = useCinevo((s) => s.leavePreview);
+  return (
+    <section className="empty-results">
+      <Library size={30} />
+      <h2>{heading}</h2>
+      <p>
+        {reset
+          ? "Try a different search or clear the filters."
+          : saved
+            ? "Use the plus button on a title to save it here."
+            : preview
+              ? "The preview library contains three short films and trailers."
+              : "Add a folder or connect a media server to see more titles here."}
+      </p>
+      <button
+        type="button"
+        className="house-btn house-btn--play"
+        onClick={
+          reset ??
+          (saved ? () => setRoom("browse") : preview ? leavePreview : () => setRoom("sidebar"))
+        }
+      >
+        {reset ? "Clear filters" : saved ? "Browse library" : "Add library"}
+      </button>
+    </section>
+  );
+}
+
+function SavedRoom() {
+  const library = useLibrary();
+  const favorites = useCinevo((s) => s.favorites);
+  const tonight = useCinevo((s) => s.tonight);
+  const filtered = useCinevo((s) => s.sourceFilter !== "all" || s.activeSourceId !== "all");
+  const map = new Map(library.map((t) => [t.id, t]));
+  const titles = favorites.flatMap((id) => map.get(id) ?? []);
+  const queue = tonight.flatMap((id) => map.get(id) ?? []);
+  return (
+    <div className="house-page saved-page">
+      <header>
+        <h1>My List</h1>
+        <LibrarySwitch />
+      </header>
+      <Rail heading="Tonight’s Queue" titles={queue} wide />
+      {titles.length ? (
+        <LibraryBoard titles={titles} />
+      ) : (
+        <EmptyResults
+          saved
+          heading={filtered ? "No saved titles in this source" : "Save something for later"}
+          reset={filtered ? resetLibrary : undefined}
+        />
+      )}
+    </div>
+  );
+}
+
 function ShowWall({ shows, onOpen }: { shows: PlexShow[]; onOpen: (id: string) => void }) {
   const play = useCinevo((s) => s.play);
-  const bands = useCinevo((s) => progressBands(s.progress));
-  const progress = useMemo(() => useCinevo.getState().progress, [bands]);
+  const progress = useCinevo((s) => s.progress);
   if (!shows.length) return null;
   return (
     <div className="poster-grid">
       {shows.map((show) => {
-        const next = onDeck([show], progress)[0] || show.episodes[0];
+        const next =
+          show.episodes.find((t) => inProgress(progress[t.id])) ||
+          onDeck([show], progress)[0] ||
+          show.episodes[0];
         return (
-          <article key={show.id} className="poster">
-            <div className="poster-frame">
-              <button type="button" className="block w-full" aria-label={`Open ${show.title}`} onClick={() => onOpen(show.id)}>
-                {show.poster ? (
-                  <CoverImg title={show.title} poster={show.poster} className="aspect-2/3 w-full object-cover" />
-                ) : (
-                  <span className="poster-fallback">{show.title}</span>
-                )}
-              </button>
+          <article key={show.id} className="media-tile">
+            <div className="tile-frame">
               <button
                 type="button"
-                className="poster-play"
-                aria-label={`Play ${show.title}`}
-                onClick={() => (next ? play(next.id) : undefined)}
+                className="tile-cover"
+                aria-label={"Open " + show.title}
+                onClick={() => onOpen(show.id)}
               >
-                <Play size={16} fill="currentColor" />
+                <CoverImg title={show.title} poster={show.poster} className="tile-art" />
               </button>
+              {next && (
+                <button
+                  className="tile-quick"
+                  type="button"
+                  onClick={() => play(next.id)}
+                  aria-label={(inProgress(progress[next.id]) ? "Resume " : "Play ") + next.title}
+                >
+                  <Play size={19} fill="currentColor" />
+                </button>
+              )}
             </div>
-            <div className="poster-meta">
-              <button type="button" className="min-w-0 text-left" onClick={() => onOpen(show.id)}>
-                <h3>{show.title}</h3>
-                <p>
-                  {show.seasons.length} {show.seasons.length === 1 ? "season" : "seasons"} · {show.episodes.length} episodes
-                </p>
-              </button>
-            </div>
+            <button type="button" className="series-label" onClick={() => onOpen(show.id)}>
+              <b>{show.title}</b>
+              <small>
+                {show.seasons.length} {show.seasons.length === 1 ? "season" : "seasons"} ·{" "}
+                {show.episodes.length} {show.episodes.length === 1 ? "episode" : "episodes"}
+              </small>
+            </button>
           </article>
         );
       })}
@@ -588,9 +451,13 @@ function ShowFacts({ show }: { show: PlexShow }) {
   const cast = [...new Set(sample.flatMap((episode) => episode.cast || []))].slice(0, 6);
   const facts = [
     first((episode) => episode.studio) ? ["Studio", first((episode) => episode.studio)] : null,
-    first((episode) => episode.contentRating) ? ["Rated", first((episode) => episode.contentRating)] : null,
+    first((episode) => episode.contentRating)
+      ? ["Rated", first((episode) => episode.contentRating)]
+      : null,
     genres.length ? ["Genres", genres.slice(0, 4).join(", ")] : null,
-    first((episode) => episode.director) ? ["Director", first((episode) => episode.director)] : null,
+    first((episode) => episode.director)
+      ? ["Director", first((episode) => episode.director)]
+      : null,
   ].filter((item): item is [string, string] => Boolean(item));
   if (!facts.length && !cast.length) return null;
   return (
@@ -611,6 +478,7 @@ function ShowFacts({ show }: { show: PlexShow }) {
 }
 
 function SeasonBrowser({ show, onBack }: { show: PlexShow; onBack: () => void }) {
+  const progress = useCinevo((s) => s.progress);
   const play = useCinevo((s) => s.play);
   const openTitle = useCinevo((s) => s.openTitle);
   return (
@@ -624,7 +492,8 @@ function SeasonBrowser({ show, onBack }: { show: PlexShow; onBack: () => void })
           <h2>{show.title}</h2>
           <p className="lede">
             {show.year !== "—" ? `${show.year} · ` : ""}
-            {show.seasons.length} {show.seasons.length === 1 ? "season" : "seasons"} · {show.episodes.length} episodes
+            {show.seasons.length} {show.seasons.length === 1 ? "season" : "seasons"} ·{" "}
+            {show.episodes.length} {show.episodes.length === 1 ? "episode" : "episodes"}
           </p>
           <ShowFacts show={show} />
         </div>
@@ -637,16 +506,30 @@ function SeasonBrowser({ show, onBack }: { show: PlexShow; onBack: () => void })
               const mark = episodeMark(episode);
               return (
                 <article key={episode.id} className="library-row">
-                  <button type="button" className="library-row__open" onClick={() => openTitle(episode.id)}>
-                    <CoverImg title={episode.title} poster={episode.poster} accent={episode.accent} className="library-thumb" />
+                  <button
+                    type="button"
+                    className="library-row__open"
+                    onClick={() => openTitle(episode.id)}
+                  >
+                    <CoverImg
+                      title={episode.title}
+                      poster={episode.poster}
+                      accent={episode.accent}
+                      className="library-thumb"
+                    />
                     <span>
                       <h3>{mark ? episodeLabel(mark) : episode.title}</h3>
                       <p>{[episode.runtime, episode.genre].filter(Boolean).join(" · ")}</p>
                       <SeenBar id={episode.id} />
                     </span>
                   </button>
-                  <button type="button" className="house-btn house-btn--play" onClick={() => play(episode.id)}>
-                    <Play size={14} fill="currentColor" /> Play
+                  <button
+                    type="button"
+                    className="house-btn house-btn--play"
+                    onClick={() => play(episode.id)}
+                  >
+                    <Play size={14} fill="currentColor" />{" "}
+                    {inProgress(progress[episode.id]) ? "Resume" : "Play"}
                   </button>
                 </article>
               );
@@ -691,8 +574,7 @@ export function BrowseRoom({ kind: initialKind = "all" }: { kind?: "all" | "movi
   const [unwatched, setUnwatched] = useState(false);
   const [decade, setDecade] = useState("All");
   const sources = useCinevo((s) => s.sources);
-  const bands = useCinevo((s) => progressBands(s.progress));
-  const progress = useMemo(() => useCinevo.getState().progress, [bands]);
+  const progress = useCinevo((s) => s.progress);
   const query = useCinevo((s) => s.libraryQuery);
   const setLibraryQuery = useCinevo((s) => s.setLibraryQuery);
   const sort = useCinevo((s) => s.prefs.librarySort);
@@ -704,7 +586,10 @@ export function BrowseRoom({ kind: initialKind = "all" }: { kind?: "all" | "movi
     setShowId(null);
   }, [initialKind]);
   const library = useLibrary();
-  const scoped = useMemo(() => titlesInFolder(filterCatalog({ genre, query, pool: library }), folder), [genre, query, library, folder]);
+  const scoped = useMemo(
+    () => titlesInFolder(filterCatalog({ genre, query, pool: library }), folder),
+    [genre, query, library, folder],
+  );
   const shelf = useMemo(() => organizeLibrary(scoped), [scoped]);
   const decades = useMemo(() => {
     const found = new Set<string>();
@@ -726,10 +611,14 @@ export function BrowseRoom({ kind: initialKind = "all" }: { kind?: "all" | "movi
     const next = shelf.shows.flatMap((show) => {
       let episodes = show.episodes;
       if (q && !show.title.toLowerCase().includes(q)) {
-        episodes = episodes.filter((episode) => filterCatalog({ query: q, pool: [episode] }).length > 0);
+        episodes = episodes.filter(
+          (episode) => filterCatalog({ query: q, pool: [episode] }).length > 0,
+        );
       }
       if (decade !== "All") {
-        const inDecade = decadeOf(show.year) === decade || episodes.some((episode) => decadeOf(episode.year) === decade);
+        const inDecade =
+          decadeOf(show.year) === decade ||
+          episodes.some((episode) => decadeOf(episode.year) === decade);
         if (!inDecade) return [];
       }
       if (unwatched) episodes = episodes.filter((episode) => unseen(episode.id, progress));
@@ -743,141 +632,193 @@ export function BrowseRoom({ kind: initialKind = "all" }: { kind?: "all" | "movi
   }, [folder, genre, kind, query, decade, unwatched]);
   const show = shows.find((item) => item.id === showId) || null;
   const genres = genresIn(library);
-  const heading = initialKind === "movie" ? "Movies" : initialKind === "series" ? "TV Shows" : "Library";
-  const empty = !movies.length && !shows.length;
+  useEffect(() => {
+    if (showId) document.getElementById("viewing-room")?.scrollTo(0, 0);
+  }, [showId]);
+  const [expanded, setExpanded] = useState(false);
+  const layout = useCinevo((s) => s.prefs.libraryView);
+  const filtered = useCinevo((s) => s.activeSourceId !== "all" || s.sourceFilter !== "all");
+  const preview = useCinevo((s) => s.previewHouse);
+  const heading =
+    initialKind === "movie" ? "Movies" : initialKind === "series" ? "TV Shows" : "Library";
+  const empty =
+    kind === "movie"
+      ? !movies.length
+      : kind === "series"
+        ? !shows.length
+        : !movies.length && !shows.length;
+  const filters = Number(unwatched) + Number(genre !== "All") + Number(decade !== "All");
+  const clear = () => {
+    setUnwatched(false);
+    setGenre("All");
+    setDecade("All");
+    setFolder("");
+    setShowId(null);
+    resetLibrary();
+  };
+  const add = () => {
+    const state = useCinevo.getState();
+    if (preview) state.leavePreview();
+    else state.setRoom("sidebar");
+  };
   return (
-    <div className="house-page library-os">
-      <header>
-        <BrandKicker>CINEVO library</BrandKicker>
+    <div className="house-page catalogue">
+      <header className="catalogue-title">
         <h1>{heading}</h1>
-        <p className="lede">Search, filter, and sort the way a library does. Movies stay posters. A show opens into seasons.</p>
-      </header>
-      <label className="library-find">
-        <Search size={16} />
-        <input
-          value={query}
-          onChange={(event) => setLibraryQuery(event.target.value)}
-          placeholder="Search titles, people, years, folders, studios"
-          aria-label="Search this library"
-        />
-        {query ? (
-          <button type="button" aria-label="Clear search" onClick={() => setLibraryQuery("")}>
-            <X size={16} />
+        <LibrarySwitch />
+        {initialKind === "all" && (
+          <button type="button" className="house-btn house-btn--ghost" onClick={add}>
+            <Plus size={18} />
+            Add library
           </button>
-        ) : null}
-      </label>
-      <div className="command-strip">
-        <div className="house-sources" role="tablist" aria-label="Kind">
-          {(["all", "movie", "series", "folders"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={kind === k}
-              onClick={() => setKind(k)}
-              className={kind === k ? "house-chip is-on" : "house-chip"}
-            >
-              {k === "all" ? "All" : k === "movie" ? "Movies" : k === "series" ? "TV Shows" : "Folders"}
-            </button>
-          ))}
-        </div>
-        <label className="library-sort">
-          <span>Sort</span>
+        )}
+      </header>
+      {!show && (
+        <div className="catalogue-controls">
+          {initialKind === "all" && (
+            <div className="catalogue-type" role="group" aria-label="Browse by">
+              {(["all", "movie", "series", "folders"] as const).map((k) => (
+                <button
+                  type="button"
+                  key={k}
+                  aria-pressed={kind === k}
+                  onClick={() => {
+                    setKind(k);
+                    setFolder("");
+                  }}
+                >
+                  {{ all: "All", movie: "Movies", series: "TV Shows", folders: "Folders" }[k]}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="catalogue-find">
+            <Search size={18} />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setLibraryQuery(e.target.value)}
+              placeholder={"Search " + heading.toLowerCase()}
+              aria-label="Search this library"
+            />
+            {query && (
+              <button type="button" aria-label="Clear search" onClick={() => setLibraryQuery("")}>
+                <X size={18} />
+              </button>
+            )}
+          </div>
           <select
             aria-label="Sort library"
             value={sort}
-            onChange={(event) => patchPrefs({ librarySort: event.target.value as LibrarySort })}
+            onChange={(e) => patchPrefs({ librarySort: e.target.value as LibrarySort })}
           >
-            <option value="title">Title</option>
+            <option value="title">Title A–Z</option>
             <option value="year">Year</option>
-            <option value="added">Date added</option>
+            <option value="added">Recently added</option>
             <option value="rating">Rating</option>
             <option value="runtime">Duration</option>
           </select>
-        </label>
-        <div className="house-sources" role="tablist" aria-label="Watched">
-          <button type="button" className={unwatched ? "house-chip is-on" : "house-chip"} aria-pressed={unwatched} onClick={() => setUnwatched((on) => !on)}>
-            Unwatched
+          <button
+            className="filter-btn"
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <SlidersHorizontal size={16} />
+            Filters {filters || ""}
           </button>
         </div>
-        {genres.length > 1 ? (
-          <div className="house-sources" role="tablist" aria-label="Genre">
-            {genres.map((g) => (
-              <button
-                key={g}
-                type="button"
-                role="tab"
-                aria-selected={genre === g}
-                onClick={() => setGenre(g)}
-                className={genre === g ? "house-chip is-on" : "house-chip"}
-              >
-                {g}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {decades.length > 2 ? (
-          <div className="house-sources" role="tablist" aria-label="Decade">
-            {decades.map((item) => (
-              <button
-                key={item}
-                type="button"
-                role="tab"
-                aria-selected={decade === item}
-                onClick={() => setDecade(item)}
-                className={decade === item ? "house-chip is-on" : "house-chip"}
-              >
-                {item === "All" ? "All years" : item}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {kind === "folders" ? null : (
-        <FolderNetwork
-          titles={library}
-          extras={sources.map((source) => ({ sourceLabel: source.name, folders: source.folders }))}
-          value={folder}
-          onChange={setFolder}
-        />
-        )}
-      </div>
-      <div className="gallery-scroll">
-      {kind === "folders" ? (
-        <FolderBrowser
-          titles={library.filter((title) => {
-            if (query.trim() && !filterCatalog({ query, pool: [title] }).length) return false;
-            if (genre !== "All" && !(title.genres || []).includes(genre) && title.genre !== genre) return false;
-            if (decade !== "All" && decadeOf(title.year) !== decade) return false;
-            if (unwatched && !unseen(title.id, progress)) return false;
-            return true;
-          })}
-          extras={sources.map((source) => ({ sourceLabel: source.name, folders: source.folders }))}
-          path={folder}
-          onOpen={setFolder}
-        />
-      ) : show && kind !== "movie" ? (
-        <SeasonBrowser show={show} onBack={() => setShowId(null)} />
-      ) : (
-        <>
-          {empty ? (
-            <p className="library-empty">
-              {library.length ? "Nothing matches this search." : "No titles yet. Import a library from Plex, Jellyfin, a folder, or Node."}
-            </p>
-          ) : null}
-          {kind !== "series" && movies.length ? (
-            <section>
-              {kind === "all" ? <h2 className="rail-heading">Movies</h2> : null}
-              <LibraryBoard titles={movies} toolbar={false} />
-            </section>
-          ) : null}
-          {kind !== "movie" && shows.length ? (
-            <section className={kind === "all" ? "mt-10" : undefined}>
-              {kind === "all" ? <h2 className="rail-heading">TV Shows</h2> : null}
-              <ShowWall shows={shows} onOpen={setShowId} />
-            </section>
-          ) : null}
-        </>
       )}
+      {!show && expanded && (
+        <div className="catalogue-filter">
+          <select aria-label="Genre" value={genre} onChange={(e) => setGenre(e.target.value)}>
+            {genres.map((g) => (
+              <option key={g} value={g}>
+                {g === "All" ? "All genres" : g}
+              </option>
+            ))}
+          </select>
+          <select aria-label="Decade" value={decade} onChange={(e) => setDecade(e.target.value)}>
+            {decades.map((d) => (
+              <option key={d} value={d}>
+                {d === "All" ? "All years" : d}
+              </option>
+            ))}
+          </select>
+          <label>
+            <input
+              type="checkbox"
+              checked={unwatched}
+              onChange={(e) => setUnwatched(e.target.checked)}
+            />
+            Unwatched
+          </label>
+          {kind !== "series" && (
+            <select
+              aria-label="Library layout"
+              value={layout}
+              onChange={(e) => patchPrefs({ libraryView: e.target.value as LibraryView })}
+            >
+              <option value="grid">Grid</option>
+              <option value="list">List</option>
+              <option value="hybrid">Hybrid</option>
+            </select>
+          )}
+          <button type="button" onClick={clear}>
+            Reset
+          </button>
+        </div>
+      )}
+      <div className="catalogue-results">
+        {kind === "folders" ? (
+          <FolderBrowser
+            titles={library.filter((title) => {
+              if (query.trim() && !filterCatalog({ query, pool: [title] }).length) return false;
+              if (genre !== "All" && !(title.genres || []).includes(genre) && title.genre !== genre)
+                return false;
+              if (decade !== "All" && decadeOf(title.year) !== decade) return false;
+              if (unwatched && !unseen(title.id, progress)) return false;
+              return true;
+            })}
+            extras={sources.map((source) => ({
+              sourceLabel: source.name,
+              folders: source.folders,
+            }))}
+            path={folder}
+            onOpen={setFolder}
+          />
+        ) : show && kind !== "movie" ? (
+          <SeasonBrowser show={show} onBack={() => setShowId(null)} />
+        ) : (
+          <>
+            {empty && (
+              <EmptyResults
+                heading={
+                  query || filters
+                    ? "No matches"
+                    : kind === "series"
+                      ? "No TV shows yet"
+                      : kind === "movie"
+                        ? "No movies yet"
+                        : "No titles yet"
+                }
+                reset={query || filters || filtered ? clear : undefined}
+              />
+            )}
+            {kind !== "series" && movies.length ? (
+              <section>
+                {kind === "all" ? <h2 className="rail-heading">Movies</h2> : null}
+                <LibraryBoard titles={movies} toolbar={false} />
+              </section>
+            ) : null}
+            {kind !== "movie" && shows.length ? (
+              <section className={kind === "all" ? "mt-10" : undefined}>
+                {kind === "all" ? <h2 className="rail-heading">TV Shows</h2> : null}
+                <ShowWall shows={shows} onOpen={setShowId} />
+              </section>
+            ) : null}
+          </>
+        )}
       </div>
     </div>
   );
@@ -890,11 +831,9 @@ export function SidebarRoom() {
   return (
     <div className="house-page house-page--flow">
       <header>
-        <BrandKicker>CINEVO · Add sources</BrandKicker>
-        <h1>Add sources</h1>
+        <h1>Add a library</h1>
         <p className="lede">
-          Folders scan in this browser. Sign in with Plex or Jellyfin to index and proxy playback. Pair Node for disk
-          paths on another computer.
+          Choose where your movies and shows are stored. You can connect more than one source.
         </p>
       </header>
       <AddLibrary />
@@ -933,7 +872,9 @@ function HouseMarks({
       <p>
         <strong>{streak ? `${streak} evening${streak === 1 ? "" : "s"}` : "Tonight"}</strong>
         <span>{finished} finished</span>
-        <span>{badges.length} mark{badges.length === 1 ? "" : "s"}</span>
+        <span>
+          {badges.length} mark{badges.length === 1 ? "" : "s"}
+        </span>
       </p>
       {next ? <p>Next · {next.detail}</p> : <p>The house record is complete.</p>}
     </section>
@@ -946,14 +887,16 @@ function PrivateShelves({ titles }: { titles: Title[] }) {
       name: "Under 90 minutes",
       why: "The runtime on the file is ninety minutes or less.",
       rows: titles.filter((title) => {
-        const minutes = Number((title.runtime || "").match(/(\d+)/)?.[1] || 0);
+        const minutes = minutesOf(title.runtime);
         return minutes > 0 && minutes <= 90;
       }),
     },
     {
       name: "Rainy night",
       why: "Drama, noir, or mystery already in this house.",
-      rows: titles.filter((title) => /drama|noir|mystery/i.test(`${title.genre} ${(title.genres || []).join(" ")}`)),
+      rows: titles.filter((title) =>
+        /drama|noir|mystery/i.test(`${title.genre} ${(title.genres || []).join(" ")}`),
+      ),
     },
   ].filter((shelf) => shelf.rows.length);
   if (!shelves.length) return null;
@@ -970,35 +913,68 @@ function PrivateShelves({ titles }: { titles: Title[] }) {
 }
 
 export function RoomSwitch({ room }: { room: Room }) {
-  const page = useCinevo((s) =>
-    s.selectedId
-      ? "title"
-      : s.searchOpen
-        ? "search"
-        : s.settingsOpen
-          ? "settings"
-          : s.noticesOpen
-            ? "notices"
-            : s.coreOpen
-              ? "core"
-              : "",
+  const selected = useCinevo((s) => s.selectedId);
+  const playing = useCinevo((s) => !!s.playingId && s.playerDock === "full");
+  const lastFocus = useRef<HTMLElement | null>(null);
+  const covered = Boolean(selected || playing);
+  useEffect(() => {
+    if (!covered && document.activeElement === document.body && lastFocus.current?.isConnected) {
+      lastFocus.current.focus({ preventScroll: true });
+    }
+  }, [covered]);
+  return (
+    <>
+      <div
+        className="room-surface"
+        inert={covered}
+        onFocusCapture={(event) => {
+          lastFocus.current = event.target;
+        }}
+      >
+        <RoomContent room={room} />
+      </div>
+      {selected && <Detail key={selected} />}
+    </>
   );
-  const onboarded = useCinevo((s) => s.house.onboarded);
+}
+
+function RoomContent({ room }: { room: Room }) {
+  const page = useCinevo((s) =>
+    s.searchOpen
+      ? "search"
+      : s.settingsOpen
+        ? "settings"
+        : s.noticesOpen
+          ? "notices"
+          : s.coreOpen
+            ? "core"
+            : "",
+  );
+  const sourceKey = useCinevo((s) => s.activeSourceId + "/" + s.sourceFilter);
+  const onboarded = useCinevo(
+    (s) =>
+      s.house.onboarded || !!s.sources.length || !!s.localTitles.length || !!s.remoteTitles.length,
+  );
   const hydrated = useCinevo((s) => s.hydrated);
   const playingId = useCinevo((s) => s.playingId);
-  if (page === "title") return <Detail />;
+
+  useEffect(() => {
+    document.getElementById("viewing-room")?.scrollTo(0, 0);
+  }, [page, sourceKey]);
   if (page === "search") return <SearchOverlay />;
   if (page === "settings") return <SettingsModal />;
   if (page === "notices") return <NoticesOverlay />;
   if (page === "core") return <CoreModal />;
-  if (hydrated && !onboarded && !playingId) return <Onboarding />;
+  if (hydrated && !onboarded && !playingId && room === "stage") return <Onboarding />;
   switch (room) {
+    case "saved":
+      return <SavedRoom />;
     case "browse":
-      return <BrowseRoom />;
+      return <BrowseRoom key={sourceKey} />;
     case "movies":
-      return <BrowseRoom kind="movie" />;
+      return <BrowseRoom key={sourceKey} kind="movie" />;
     case "shows":
-      return <BrowseRoom kind="series" />;
+      return <BrowseRoom key={sourceKey} kind="series" />;
     case "sidebar":
       return <SidebarRoom />;
     case "tools":

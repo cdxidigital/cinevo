@@ -5,13 +5,20 @@ import { THEMES } from "@/lib/library";
 function isTyping(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }
 
 function moveFocus(key: string) {
-  const nodes = [...document.querySelectorAll<HTMLElement>("button, a[href], input, select")].filter((el) => {
+  const nodes = [
+    ...document.querySelectorAll<HTMLElement>("button, a[href], input, select"),
+  ].filter((el) => {
     const box = el.getBoundingClientRect();
-    return box.width > 8 && box.height > 8 && !el.hasAttribute("disabled");
+    return (
+      !el.closest("[inert], [hidden]") &&
+      box.width > 8 &&
+      box.height > 8 &&
+      !el.hasAttribute("disabled")
+    );
   });
   if (!nodes.length) return;
   const current = document.activeElement instanceof HTMLElement ? document.activeElement : nodes[0];
@@ -27,7 +34,8 @@ function moveFocus(key: string) {
     const y = box.top + box.height / 2;
     const dx = x - cx;
     const dy = y - cy;
-    const forward = key === "ArrowRight" ? dx : key === "ArrowLeft" ? -dx : key === "ArrowDown" ? dy : -dy;
+    const forward =
+      key === "ArrowRight" ? dx : key === "ArrowLeft" ? -dx : key === "ArrowDown" ? dy : -dy;
     if (forward < 8) continue;
     const side = key === "ArrowLeft" || key === "ArrowRight" ? Math.abs(dy) : Math.abs(dx);
     const score = forward + side * 2;
@@ -42,18 +50,33 @@ function moveFocus(key: string) {
 export function Keys() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        document.querySelector('[role="dialog"]:not([data-cinevo-stage])')
+      )
+        return;
       const s = useCinevo.getState();
-      if (s.playingId) {
+      if (s.playingId && s.playerDock === "full") {
         if (e.key === "Escape" || e.key === "Backspace") s.stopPlay();
         if (document.documentElement.dataset.tv === "1") {
-          if (e.key === "MediaPlayPause" || e.key === " ") s.togglePlay();
-          if (e.key === "ArrowLeft") s.setProgress(s.playingId, Math.max(0, (s.progress[s.playingId] ?? 0) - 2));
-          if (e.key === "ArrowRight") s.setProgress(s.playingId, Math.min(100, (s.progress[s.playingId] ?? 0) + 2));
+          if (e.key === "MediaPlayPause") s.togglePlay();
+          if (e.key === "ArrowLeft")
+            s.setProgress(s.playingId, Math.max(0, (s.progress[s.playingId] ?? 0) - 2));
+          if (e.key === "ArrowRight")
+            s.setProgress(s.playingId, Math.min(100, (s.progress[s.playingId] ?? 0) + 2));
         }
         return;
       }
       if (document.documentElement.dataset.tv === "1" && !isTyping(e.target)) {
-        if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        if (
+          e.key === "ArrowUp" ||
+          e.key === "ArrowDown" ||
+          e.key === "ArrowLeft" ||
+          e.key === "ArrowRight"
+        ) {
           e.preventDefault();
           moveFocus(e.key);
           return;
@@ -65,15 +88,12 @@ export function Keys() {
         }
       }
       if (e.key === "Escape") {
-        if (!s.house.onboarded) {
-          s.finishOnboarding();
-          return;
-        }
-        if (s.searchOpen) s.setSearchOpen(false);
+        if (s.selectedId) s.closeTitle();
+        else if (s.searchOpen) s.setSearchOpen(false);
         else if (s.settingsOpen) s.setSettingsOpen(false);
         else if (s.coreOpen) s.setCoreOpen(false);
         else if (s.noticesOpen) s.setNoticesOpen(false);
-        else if (s.selectedId) s.closeTitle();
+        else if (s.playingId) s.stopPlay();
         return;
       }
       if (isTyping(e.target)) return;

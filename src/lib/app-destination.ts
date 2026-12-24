@@ -1,6 +1,6 @@
-import type { CoreTab, Room } from "./cinevo-store";
+import type { Room } from "./cinevo-store";
 
-export const APP_ROOMS = ["movies", "shows", "library", "tools", "browse"] as const;
+export const APP_ROOMS = ["movies", "shows", "saved", "library", "tools", "browse"] as const;
 export type AppRoomParam = (typeof APP_ROOMS)[number];
 
 export const APP_CORES = ["libraries", "sharing", "stewardship", "ai"] as const;
@@ -47,5 +47,5 @@ export function paramFromRoom(room: Room): AppRoomParam | undefined {
 }
 
 export function isRoom(value: unknown): value is Room {
-  return value === "stage" || value === "browse" || value === "movies" || value === "shows" || value === "sidebar" || value === "tools";
+  return value === "stage" || value === "browse" || value === "movies" || value === "shows" || value === "saved" || value === "sidebar" || value === "tools";
 }

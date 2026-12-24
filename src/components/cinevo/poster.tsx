@@ -1,10 +1,21 @@
-import { Check, LayoutGrid, LayoutList, List, ListPlus, Play, Star } from "lucide-react";
-import { memo, useEffect, useMemo, useState } from "react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  LayoutGrid,
+  LayoutList,
+  List,
+  ListPlus,
+  Play,
+  Plus,
+} from "lucide-react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { Title } from "@/lib/catalog";
 import { coverFor, isGenericArt } from "@/lib/library";
 import { useCinevo, type LibrarySort, type LibraryView } from "@/lib/cinevo-store";
-import { Mark } from "./logo";
+import { inProgress, minutesOf, nameAndEpisode, remaining } from "@/lib/viewing";
 
 export function ArtImage({
   src,
@@ -38,98 +49,81 @@ export const PosterCard = memo(function PosterCard({
   wide = false,
 }: {
   title: Title;
-  compact?: boolean;
   wide?: boolean;
 }) {
-  const progress = useCinevo((s) => s.progress[title.id]);
+  const percent = useCinevo((s) => s.progress[title.id] ?? 0);
   const fav = useCinevo((s) => s.favorites.includes(title.id));
   const openTitle = useCinevo((s) => s.openTitle);
   const play = useCinevo((s) => s.play);
-  const toggleFavorite = useCinevo((s) => s.toggleFavorite);
-  const stored = wide ? title.still || title.poster : title.poster;
-  const [art, setArt] = useState(stored && !isGenericArt(stored) ? stored : "");
-  const [broken, setBroken] = useState(false);
-  useEffect(() => {
-    setBroken(false);
-    setArt(coverFor(title.title, title.accent, stored));
-  }, [stored, title.accent, title.id, title.title]);
-
+  const toggle = useCinevo((s) => s.toggleFavorite);
+  const { name, episode } = nameAndEpisode(title);
+  const resume = inProgress(percent);
+  const action = (resume ? "Resume " : "Play ") + title.title;
+  const info = "Open " + title.title;
+  const subtitle = [
+    episode || (!wide && title.year !== "—" && title.year),
+    wide ? remaining(title.runtime, percent) || title.runtime : title.genre,
+  ]
+    .filter((s) => s && s !== "—")
+    .join(" · ");
+  const src = wide && !isGenericArt(title.still) ? title.still : title.poster;
+  const open = () => openTitle(title.id);
+  const start = () => play(title.id);
   return (
-    <article className={cn("poster", wide && "poster--wide")}>
-      <div className={cn("poster-frame", wide && "is-wide")}>
-        <button type="button" onClick={() => openTitle(title.id)} aria-label={`Open ${title.title}`} className="block w-full">
-          {art && !broken ? (
-            <img
-              src={art}
-              alt=""
-              className={cn("w-full object-cover", wide ? "aspect-video" : "aspect-2/3")}
-              loading="lazy"
-              decoding="async"
-              onError={() => {
-                const made = coverFor(title.title, title.accent);
-                if (art === made) setBroken(true);
-                else setArt(made);
-              }}
-            />
-          ) : (
-            <span className={cn("poster-fallback", wide && "is-wide")}>{title.title}</span>
-          )}
-        </button>
-        <span className="poster-shade" />
-        <span className="poster-source">{title.sourceLabel || title.source || "Library"}</span>
-        <span className="poster-stamp">
-          <Mark />
-        </span>
-        {progress != null && progress > 0 ? (
-          <span className="poster-progress">
-            <i style={{ width: `${progress}%` }} />
-          </span>
-        ) : null}
+    <article className={cn("media-tile", wide && "landscape")}>
+      <div className="tile-frame">
         <button
           type="button"
-          aria-label={`Play ${title.title}`}
-          onClick={() => play(title.id)}
-          className="poster-play"
+          onClick={wide ? start : open}
+          aria-label={wide ? action : info}
+          className="tile-cover"
         >
-          <Play size={16} fill="currentColor" />
+          <CoverImg title={title.title} poster={src} accent={title.accent} className="tile-art" />
+          {wide && (
+            <span className="tile-play">
+              <Play size={15} fill="currentColor" />
+            </span>
+          )}
+          {wide && <span className="tile-time">{subtitle}</span>}
+          {resume && (
+            <span className="tile-progress">
+              <i style={{ width: percent + "%" }} />
+            </span>
+          )}
+        </button>
+        {!wide && (
+          <button type="button" aria-label={action} onClick={start} className="tile-quick">
+            <Play fill="currentColor" size={19} />
+          </button>
+        )}
+      </div>
+      <div className="tile-label">
+        <button
+          type="button"
+          onClick={open}
+          title={title.title}
+          aria-label={"Details for " + title.title}
+        >
+          <b>{name}</b>
+          {!wide && <small>{subtitle || title.sourceLabel}</small>}
         </button>
         {wide ? (
-          <span className="poster-caption">
-            <b>{title.title}</b>
-            <small>
-              {title.runtime}
-              {progress != null && progress > 0 ? ` · ${Math.round(progress)}%` : ""}
-            </small>
-          </span>
-        ) : null}
-      </div>
-      {wide ? null : (
-        <div className="poster-meta">
-          <button type="button" onClick={() => openTitle(title.id)} className="min-w-0 text-left">
-            <h3>{title.title}</h3>
-            <p>
-              {title.rating > 0 ? (
-                <>
-                  <Star size={10} className="mr-1 inline" fill="currentColor" />
-                  {title.rating.toFixed(1)} · {title.year}
-                </>
-              ) : (
-                <>
-                  {title.sourceLabel || title.source} · {title.year}
-                </>
-              )}
-            </p>
+          <button type="button" aria-label={info} onClick={open}>
+            <Info size={17} />
           </button>
+        ) : (
           <button
             type="button"
-            aria-label={fav ? "Remove from My List" : "Add to My List"}
-            className={cn("poster-list", fav && "is-on")}
-            onClick={() => toggleFavorite(title.id)}
+            aria-label={
+              (fav ? "Remove " : "Add ") + title.title + (fav ? " from My List" : " to My List")
+            }
+            onClick={() => toggle(title.id)}
+            aria-pressed={fav}
           >
-            {fav ? <Check size={16} /> : <ListPlus size={16} />}
+            {fav ? <Check size={19} /> : <Plus size={19} />}
           </button>
-        </div>
-      )}
+        )}
+      </div>
     </article>
   );
 });
@@ -145,27 +139,73 @@ export function Rail({
   empty?: string;
   wide?: boolean;
 }) {
-  if (!titles.length) {
-    if (!empty) return null;
-    return (
-      <section className="rail rail--empty">
-        <h2 className="rail-heading">{heading}</h2>
-        <p>{empty}</p>
-      </section>
-    );
-  }
+  const track = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    const measure = () => {
+      const left = el.scrollLeft > 2;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+      setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    el.addEventListener("scroll", measure, { passive: true });
+    measure();
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", measure);
+    };
+  }, [titles.length, wide]);
+  const shift = (step: number) => {
+    const el = track.current;
+    if (!el) return;
+    const item =
+      (el.children[1] as HTMLElement)?.offsetLeft - (el.children[0] as HTMLElement)?.offsetLeft;
+    if (!item) return;
+    const page = Math.max(1, Math.floor((el.clientWidth + 8) / item));
+    el.scrollBy({
+      left: step * page * item,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  };
+  if (!titles.length && !empty) return null;
   return (
-    <section className="rail">
-      <header className="rail-head">
-        <h2 className="rail-heading">{heading}</h2>
-      </header>
-      <div className={cn("rail-scroll", wide && "rail-scroll--wide")}>
-        {titles.map((t) => (
-          <div key={t.id} className={cn("rail-card", wide && "is-wide")}>
-            <PosterCard title={t} wide={wide} />
+    <section className="film-row" aria-label={heading}>
+      <header>
+        <h2>{heading}</h2>
+        {(edges.left || edges.right) && (
+          <div className="row-switch">
+            <button
+              type="button"
+              aria-label={"Previous in " + heading}
+              disabled={!edges.left}
+              onClick={() => shift(-1)}
+            >
+              <ChevronLeft size={21} />
+            </button>
+            <button
+              type="button"
+              aria-label={"Next in " + heading}
+              disabled={!edges.right}
+              onClick={() => shift(1)}
+            >
+              <ChevronRight size={21} />
+            </button>
           </div>
-        ))}
-      </div>
+        )}
+      </header>
+      {titles.length ? (
+        <div ref={track} className={cn("film-track", wide && "wide-track")}>
+          {titles.map((t) => (
+            <PosterCard key={t.id} title={t} wide={wide} />
+          ))}
+        </div>
+      ) : (
+        <p>{empty}</p>
+      )}
     </section>
   );
 }
@@ -184,21 +224,21 @@ const SORTS: { id: LibrarySort; label: string }[] = [
   { id: "runtime", label: "Duration" },
 ];
 
-function minutesOf(runtime: string) {
-  const hours = /(\d+)\s*h/i.exec(runtime);
-  const mins = /(\d+)\s*m/i.exec(runtime);
-  if (hours || mins) return (hours ? Number(hours[1]) * 60 : 0) + (mins ? Number(mins[1]) : 0);
-  const plain = Number.parseInt(runtime, 10);
-  return Number.isFinite(plain) ? plain : 0;
-}
-
 function sortTitles(titles: Title[], sort: LibrarySort) {
   const copy = [...titles];
-  const byTitle = (a: Title, b: Title) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
-  if (sort === "year") copy.sort((a, b) => (Number.parseInt(b.year, 10) || 0) - (Number.parseInt(a.year, 10) || 0) || byTitle(a, b));
-  else if (sort === "added") copy.sort((a, b) => (b.addedAt || "").localeCompare(a.addedAt || "") || byTitle(a, b));
-  else if (sort === "rating") copy.sort((a, b) => (b.rating || 0) - (a.rating || 0) || byTitle(a, b));
-  else if (sort === "runtime") copy.sort((a, b) => minutesOf(b.runtime) - minutesOf(a.runtime) || byTitle(a, b));
+  const byTitle = (a: Title, b: Title) =>
+    a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
+  if (sort === "year")
+    copy.sort(
+      (a, b) =>
+        (Number.parseInt(b.year, 10) || 0) - (Number.parseInt(a.year, 10) || 0) || byTitle(a, b),
+    );
+  else if (sort === "added")
+    copy.sort((a, b) => (b.addedAt || "").localeCompare(a.addedAt || "") || byTitle(a, b));
+  else if (sort === "rating")
+    copy.sort((a, b) => (b.rating || 0) - (a.rating || 0) || byTitle(a, b));
+  else if (sort === "runtime")
+    copy.sort((a, b) => minutesOf(b.runtime) - minutesOf(a.runtime) || byTitle(a, b));
   else copy.sort(byTitle);
   return copy;
 }
@@ -243,7 +283,11 @@ function Thumb({ title, className }: { title: Title; className?: string }) {
     setSrc(coverFor(title.title, title.accent, stored));
   }, [stored, title.accent, title.id, title.title]);
   if (!src || broken) {
-    return <span className={cn("library-thumb library-thumb--empty", className)}>{title.title.slice(0, 1)}</span>;
+    return (
+      <span className={cn("library-thumb library-thumb--empty", className)}>
+        {title.title.slice(0, 1)}
+      </span>
+    );
   }
   return (
     <img
@@ -292,7 +336,15 @@ export function CoverImg({
   );
 }
 
-export function LibraryBoard({ titles, empty, toolbar = true }: { titles: Title[]; empty?: string; toolbar?: boolean }) {
+export function LibraryBoard({
+  titles,
+  empty,
+  toolbar = true,
+}: {
+  titles: Title[];
+  empty?: string;
+  toolbar?: boolean;
+}) {
   const view = useCinevo((s) => s.prefs.libraryView);
   const sort = useCinevo((s) => s.prefs.librarySort);
   const patchPrefs = useCinevo((s) => s.patchPrefs);
@@ -354,12 +406,21 @@ export function LibraryBoard({ titles, empty, toolbar = true }: { titles: Title[
         <div className="library-list">
           {ordered.map((title) => (
             <article key={title.id} className="library-row">
-              <button type="button" className="library-row__open" onClick={() => openTitle(title.id)}>
+              <button
+                type="button"
+                className="library-row__open"
+                onClick={() => openTitle(title.id)}
+              >
                 <Thumb title={title} />
                 <span>
                   <h3>{title.title}</h3>
                   <p>
-                    {[title.year, title.kind === "series" ? "Series" : "Movie", title.genre, title.sourceLabel]
+                    {[
+                      title.year,
+                      title.kind === "series" ? "Series" : "Movie",
+                      title.genre,
+                      title.sourceLabel,
+                    ]
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
@@ -376,15 +437,25 @@ export function LibraryBoard({ titles, empty, toolbar = true }: { titles: Title[
         <div className="library-hybrid">
           {ordered.map((title) => (
             <article key={title.id} className="library-card">
-              <button type="button" aria-label={`Open ${title.title}`} onClick={() => openTitle(title.id)}>
+              <button
+                type="button"
+                aria-label={`Open ${title.title}`}
+                onClick={() => openTitle(title.id)}
+              >
                 <Thumb title={title} className="is-card" />
               </button>
               <div>
-                <button type="button" className="library-card__title" onClick={() => openTitle(title.id)}>
+                <button
+                  type="button"
+                  className="library-card__title"
+                  onClick={() => openTitle(title.id)}
+                >
                   <h3>{title.title}</h3>
                 </button>
                 <p>
-                  {[title.year, title.runtime, title.genre, title.sourceLabel].filter(Boolean).join(" · ")}
+                  {[title.year, title.runtime, title.genre, title.sourceLabel]
+                    .filter(Boolean)
+                    .join(" · ")}
                   {title.rating > 0 ? ` · ${title.rating.toFixed(1)}` : ""}
                 </p>
                 {title.synopsis ? <p className="library-card__synopsis">{title.synopsis}</p> : null}

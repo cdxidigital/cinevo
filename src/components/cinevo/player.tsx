@@ -1,3 +1,4 @@
+import { measuredRuntime } from "@/lib/viewing";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Bookmark, Cast, ChevronDown, ChevronUp, Download, Expand, Info, Pause, Play, SkipBack, SkipForward, SlidersHorizontal, Subtitles, Volume2, VolumeX, X } from "lucide-react";
 import { titleById, useCinevo } from "@/lib/cinevo-store";
@@ -134,7 +135,8 @@ export function Player() {
   const audioRef = useRef<HouseAudio | null>(null);
   const [muted, setMuted] = useState(true);
   const [chrome, setChrome] = useState(true);
-  const [dock, setDock] = useState<"full" | "mini">("full");
+  const dock = useCinevo(s=>s.playerDock);
+  const setDock = (playerDock:"full"|"mini")=>useCinevo.setState({playerDock,selectedId:null});
   const [more, setMore] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [nerd, setNerd] = useState<{ output: string; dropped: string; buffered: string; clock: string; path: string } | null>(null);
@@ -222,7 +224,11 @@ export function Player() {
     };
   }, [file]);
 
+  // Resolve streams only when playback identity or provider settings change. Updating
+  // local artwork or measured duration must not reset the current media element.
+  const playbackId=title?.id;
   useEffect(() => {
+    const title = playbackId ? titleById(playbackId) : undefined;
     let cancelled = false;
     stepping.current = false;
     setRemoteSrc(undefined);
@@ -290,7 +296,7 @@ export function Player() {
     return () => {
       cancelled = true;
     };
-  }, [title?.id, title?.path, title?.source, title?.sourceLabel, nodeToken, nodeUrl, plexClient, plexToken, sources, fit, attempt]);
+  }, [playbackId, title?.path, title?.source, title?.sourceLabel, nodeToken, nodeUrl, plexClient, plexToken, sources, fit, attempt]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -482,11 +488,12 @@ export function Player() {
   };
 
   useEffect(() => {
+    if (!playingId) return;
     document.documentElement.dataset.player = dock;
     return () => {
       delete document.documentElement.dataset.player;
     };
-  }, [dock]);
+  }, [dock, playingId]);
 
   const onToggle = () => {
     if (!title) return;
@@ -574,10 +581,10 @@ export function Player() {
   }, []);
 
   useEffect(() => {
-    if (!title) return;
+    if (!title || dock==="mini") return;
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || tag==="SELECT" || tag==="BUTTON" || tag === "INPUT" || tag === "TEXTAREA") return;
       if (e.key === "i" || e.key === "I") {
         e.preventDefault();
         setStatsOpen((open) => !open);
@@ -591,9 +598,12 @@ export function Player() {
     return () => window.removeEventListener("keydown", onKey);
     // onToggle closes over current video/progress
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, file, progress, playing]);
+  }, [title, file, progress, playing,dock]);
 
-  if (!title) return null;
+  if (!title) return playingId ? <div className="fixed inset-0 z-50 grid place-content-center gap-5 bg-cine-bg text-center" role="alert">
+    <h2>Title unavailable</h2>
+    <button className="house-btn house-btn--play" onClick={stopPlay}>Back to library</button>
+  </div> : null;
 
   const missing = remotePending
     ? fit === "compatible"
@@ -613,8 +623,8 @@ export function Player() {
     <div
       ref={stageRef}
       className={dock === "mini" ? "player-dock" : "fixed inset-0 z-50 bg-cine-bg text-cine-text"}
-      role="dialog"
-      aria-modal={dock !== "mini"}
+      data-cinevo-stage="" role={dock==="mini"?"region":"dialog"}
+      aria-modal={dock==="mini"?undefined:true}
       aria-label={`${title.title} player`}
     >
       {file ? (
@@ -634,6 +644,10 @@ export function Player() {
             v.muted = muted;
             if (primed.current !== title.id) {
               primed.current = title.id;
+              if(title.source==="folder"){
+                const runtime=measuredRuntime(v.duration);
+                if(runtime && runtime!==title.runtime) useCinevo.getState().patchArtwork([{id:title.id,runtime}]);
+              }
               const skip = useCinevo.getState().prefs.introSkip;
               if (progress > 0 && progress < 100 && Number.isFinite(v.duration)) {
                 v.currentTime = (progress / 100) * v.duration;
@@ -726,7 +740,7 @@ export function Player() {
       <>
       <BrandWatermark
         className={`absolute left-4 top-4 z-10 transition-opacity ${
-          file && playing && !chrome ? "opacity-40" : "opacity-90"
+          file && playing && !chrome ? focusMode ? "opacity-0" : "opacity-40" : "opacity-90"
         }`}
       />
       {statsOpen ? (

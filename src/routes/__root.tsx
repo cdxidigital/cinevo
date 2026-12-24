@@ -29,7 +29,7 @@ export const Route = createRootRoute({
       { name: "apple-mobile-web-app-title", content: APP_NAME },
       { name: "author", content: "cdxidigital" },
       { name: "publisher", content: "fourtee2digital" },
-      { name: "theme-color", content: "#1A1A1E" },
+      { name: "theme-color", content: "#070c14" },
       {
         name: "description",
         content: "CINEVO. Published by fourtee2digital. Developed by cdxidigital.",
@@ -41,12 +41,7 @@ export const Route = createRootRoute({
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/__grok/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Poppins:wght@400;500;600;700&display=swap",
-      },
+      { rel: "preload", href: "/fonts/montserrat-Medium.woff2", as: "font", type: "font/woff2", crossOrigin: "anonymous" },
     ],
   }),
   component: () => (

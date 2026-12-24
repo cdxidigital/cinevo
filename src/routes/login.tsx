@@ -24,7 +24,7 @@ export const Route = createFileRoute("/login")({
 
 function readableAuthError(message: string | undefined, signingUp: boolean) {
   const text = (message || "").toLowerCase();
-  if (text.includes("already") || text.includes("exist")) return "That email already has a house. Sign in instead.";
+  if (text.includes("already") || text.includes("exist")) return "That email is already registered. Sign in instead.";
   if (text.includes("password") && text.includes("invalid")) return "Email or password did not match.";
   if (text.includes("password")) return "Use a password of at least 8 characters.";
   if (text.includes("origin")) return "This page could not confirm its address. Reload and try again.";
@@ -257,9 +257,9 @@ function Login() {
     <main className="login-stage">
       <div className="login-card">
         <Link to="/" className="login-brand">
-          <Logo size="lg" layout="stacked" />
+          <Logo size="md" layout="horizontal" tagline={false} />
         </Link>
-        <h1>{mode === "up" ? "Create your house." : "Take your seat."}</h1>
+        <h1>{mode === "up" ? "Create an account" : "Sign in"}</h1>
         <p className="login-lede">
           {desk
             ? "Sign in on this phone. The other screen follows you in."
@@ -356,7 +356,7 @@ function Login() {
                 });
               }}
             >
-              {mode === "up" ? "Already have a house? Sign in" : "New here? Create an account"}
+              {mode === "up" ? "Already have an account? Sign in" : "New here? Create an account"}
             </button>
             <div className="login-social">
               {GROK_PROVIDERS.map((p) => (

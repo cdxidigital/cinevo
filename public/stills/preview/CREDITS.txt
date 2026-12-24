@@ -1,0 +1,9 @@
+Blender Open Movies — preview artwork
+
+Big Buck Bunny © 2008 Blender Foundation | https://studio.blender.org/projects/big-buck-bunny/
+Sintel © 2010 Blender Foundation | https://studio.blender.org/projects/sintel/
+Tears of Steel © 2012 Blender Foundation | https://studio.blender.org/projects/tears-of-steel/
+
+Project header images converted to WebP and cropped by the display frame.
+Creative Commons Attribution 3.0 | https://creativecommons.org/licenses/by/3.0/
+https://studio.blender.org/remixing/

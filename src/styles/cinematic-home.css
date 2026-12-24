@@ -1,0 +1,24 @@
+/* CINEVO cinematic discovery layer. Scoped to the public homepage. */
+.public-home { scroll-behavior: smooth; }
+.cine-skip-link { position: fixed; z-index: 999; top: .75rem; left: .75rem; transform: translateY(-160%); padding: .7rem 1rem; background: #fff; color: #111; border-radius: .6rem; font-weight: 700; }
+.cine-skip-link:focus { transform: translateY(0); }
+.public-home section[id] { scroll-margin-top: 5rem; }
+.public-home .public-nav { backdrop-filter: blur(20px) saturate(140%); -webkit-backdrop-filter: blur(20px) saturate(140%); }
+.public-home .public-nav nav a { transition: color .2s ease, opacity .2s ease; }
+.public-home .public-nav nav a:hover { color: var(--color-cine-text); opacity: 1; }
+.public-home .public-hero__still { object-fit: cover; }
+.public-home .public-primary, .public-home .public-secondary { transition: transform .22s ease, box-shadow .22s ease; }
+@media (hover:hover) and (pointer:fine) {
+  .public-home .public-primary:hover, .public-home .public-secondary:hover { transform: translateY(-2px); }
+  .public-home .theme-rail button:hover { transform: translateY(-3px); border-color: var(--color-cine-cyan); }
+}
+.public-home .theme-rail button { transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease; }
+.public-home .theme-rail button:focus-visible { outline: 3px solid var(--color-cine-cyan); outline-offset: 3px; }
+@media (max-width: 760px) {
+  .public-home .public-nav nav { flex-wrap: wrap; gap: .55rem .9rem; }
+  .public-home .public-hero__content { position: relative; z-index: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .public-home *, .public-home *::before, .public-home *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+  .public-home .cine-reveal { opacity: 1; transform: none; filter: none; }
+}

@@ -1,3 +1,4 @@
+import "@/styles/cinematic-home.css";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowDownRight, Play, ShieldCheck } from "lucide-react";
 import { InstallerCards, PhoneApps } from "@/components/cinevo/installers";
@@ -70,11 +71,15 @@ function Home() {
 
   return (
     <div className="public-home">
+      <a className="cine-skip-link" href="#cine-main">Skip to content</a>
       <header className="public-nav">
         <nav aria-label="Homepage">
           <Link to="/app" search={{ room: "library" }}>
             Your library
           </Link>
+          <a href="#cine-themes">Themes</a>
+          <a href="#cine-features">Features</a>
+          <a href="#downloads">Downloads</a>
           <Link to="/node">Server</Link>
           <Link to="/help">Help</Link>
         </nav>
@@ -83,7 +88,7 @@ function Home() {
         </div>
       </header>
 
-      <main>
+      <main id="cine-main">
         <section className="public-hero" aria-labelledby="public-hero-title">
           <img src="/stills/hero-theater.jpg" alt="" className="public-hero__still" />
           <div className="public-hero__veil" />
@@ -119,7 +124,7 @@ function Home() {
           </div>
         </section>
 
-        <section className="home-reel" aria-labelledby="home-reel-title">
+        <section id="cine-themes" className="home-reel" aria-labelledby="home-reel-title">
           <Reveal as="header">
             <div>
               <span className="public-kicker">GLASS THEMES</span>
@@ -154,7 +159,7 @@ function Home() {
           </div>
         </section>
 
-        <section className="home-highlights" id="sharing" aria-labelledby="home-highlights-title">
+        <section id="cine-features" className="home-highlights" id="sharing" aria-labelledby="home-highlights-title">
           <Reveal as="header">
             <span className="public-kicker">WHAT YOU GET</span>
             <h2 id="home-highlights-title">Sit down. The library is already yours.</h2>

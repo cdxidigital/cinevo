@@ -1,4 +1,4 @@
-import { Cast, ChevronLeft, Clock3, Folder, Library, Play, Search, Server, Shuffle, Star, X } from "lucide-react";
+import { ChevronLeft, Clock3, Folder, Library, Play, Search, Server, Star, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   MOODS,
@@ -18,11 +18,10 @@ import { findFolder, folderOf, mapFolderNetwork, titlesInFolder, type FolderBran
 import { isGenericArt } from "@/lib/library";
 import { episodeLabel, episodeMark, onDeck, organizeLibrary, sortShows, type PlexShow } from "@/lib/plex-shelf";
 import { HouseCard, Onboarding } from "./onboarding";
-import { openCast } from "./cast-sheet";
 import { Rail, ArtImage, CoverImg, LibraryBoard, SeenBar } from "./poster";
 import { AddLibrary } from "./add-library";
 import { ToolsRoom } from "./tools-room";
-import { personalBadges, watchStreak } from "@/lib/milestones";
+import { nextMark, personalBadges, watchStreak } from "@/lib/milestones";
 import { BrandKicker } from "./logo";
 import { CoreModal, Detail, NoticesOverlay, SearchOverlay, SettingsModal } from "./overlays";
 
@@ -320,8 +319,6 @@ export function StageRoom() {
   const favorites = useCinevo((s) => s.favorites);
   const tonight = useCinevo((s) => s.tonight);
   const mood = useCinevo((s) => s.mood);
-  const shufflePlay = useCinevo((s) => s.shufflePlay);
-  const setCoreOpen = useCinevo((s) => s.setCoreOpen);
   const setRoom = useCinevo((s) => s.setRoom);
   const enterPreview = useCinevo((s) => s.enterPreview);
   const aiConsent = useCinevo((s) => s.aiConsent);
@@ -412,16 +409,6 @@ export function StageRoom() {
                 onPlay={() => play(hero.id)}
                 playLabel={heroProgress > 0 && heroProgress < 100 ? "Resume" : "Play"}
                 onMore={() => openTitle(hero.id)}
-                extra={
-                  <>
-                    <button type="button" onClick={shufflePlay} className="house-btn house-btn--ghost">
-                      <Shuffle size={16} /> Surprise me
-                    </button>
-                    <button type="button" onClick={() => openCast({ titleId: hero.id })} className="house-btn house-btn--ghost">
-                      <Cast size={16} /> Cast
-                    </button>
-                  </>
-                }
               />
             </>
           ) : (
@@ -451,6 +438,16 @@ export function StageRoom() {
         <div className="house-stage">
           {library.length ? (
             <>
+              {gamification ? (
+                <HouseMarks titles={visible} progress={progress} favorites={favorites} offlineIds={offlineIds} plays={plays.length} visits={visits} />
+              ) : null}
+
+              <div className="house-rails">
+                {continueWatching.length ? <Rail heading="Continue" titles={continueWatching} wide /> : null}
+                {deck.length ? <Rail heading="On deck" titles={deck} wide /> : null}
+                {queued.length ? <Rail heading="Up next" titles={queued} wide /> : null}
+              </div>
+
               <div className="house-filters">
                 {sources.length > 1 ? (
                   <div className="house-sources" role="tablist" aria-label="Sources">
@@ -490,9 +487,6 @@ export function StageRoom() {
                 />
               </div>
 
-              {gamification ? (
-                <HouseMarks titles={visible} progress={progress} favorites={favorites} offlineIds={offlineIds} plays={plays.length} visits={visits} />
-              ) : null}
               {aiConsent ? <PrivateShelves titles={visible} /> : null}
 
               <div className="house-library">
@@ -508,9 +502,6 @@ export function StageRoom() {
                   onLink={() => setRoom("sidebar")}
                 />
                 <div className="house-rails">
-                  {continueWatching.length ? <Rail heading="Continue watching" titles={continueWatching} wide /> : null}
-                  {deck.length ? <Rail heading="On deck" titles={deck} wide /> : null}
-                  {queued.length ? <Rail heading="Up next" titles={queued} wide /> : null}
                   {played.length ? <Rail heading="Most played here" titles={played} /> : null}
                   {addedMovies.length ? <Rail heading="Recently added movies" titles={addedMovies} /> : null}
                   {addedTv.length ? <Rail heading="Recently added TV" titles={addedTv} /> : null}
@@ -933,24 +924,18 @@ function HouseMarks({
   visits: string[];
 }) {
   const streak = watchStreak(visits);
+  const finished = titles.filter((title) => (progress[title.id] ?? 0) >= 90).length;
+  const next = nextMark({ titles, progress, favorites, plays });
   const badges = personalBadges({ titles, progress, favorites, offlineIds, plays });
-  if (!streak && !badges.length) return null;
+  if (!streak && !finished && !next && !badges.length) return null;
   return (
-    <section className="house-marks" aria-label="Your house">
-      <h2 className="rail-heading">Your house</h2>
-      <p className="lede">
-        {streak ? `${streak} day streak. ` : ""}
-        Personal only. Nothing here is compared with anyone else.
+    <section className="house-record" aria-label="Your record">
+      <p>
+        <strong>{streak ? `${streak} evening${streak === 1 ? "" : "s"}` : "Tonight"}</strong>
+        <span>{finished} finished</span>
+        <span>{badges.length} mark{badges.length === 1 ? "" : "s"}</span>
       </p>
-      {badges.length ? (
-        <div className="house-sources">
-          {badges.map((badge) => (
-            <span key={badge.id} className="house-chip" title={badge.detail}>
-              {badge.label}
-            </span>
-          ))}
-        </div>
-      ) : null}
+      {next ? <p>Next · {next.detail}</p> : <p>The house record is complete.</p>}
     </section>
   );
 }

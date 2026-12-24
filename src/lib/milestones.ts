@@ -39,3 +39,21 @@ export function personalBadges(input: {
   if (short) badges.push({ id: "under-90", label: "Under 90 minutes", detail: "A short sitting, finished." });
   return badges;
 }
+
+/** The next private mark. One step, never a public rank. */
+export function nextMark(input: {
+  titles: Title[];
+  progress: Record<string, number>;
+  favorites: string[];
+  plays: number;
+}): Badge | null {
+  const finished = input.titles.filter((title) => (input.progress[title.id] ?? 0) >= 90);
+  const films = finished.filter((title) => title.kind !== "series");
+  const genres = new Set(input.titles.flatMap((title) => title.genres || []).filter(Boolean));
+  if (input.plays < 1) return { id: "first-night", label: "First sitting", detail: "Press play." };
+  if (films.length < 1) return { id: "one-film", label: "A film, finished", detail: "Finish one feature." };
+  if (input.favorites.length < 1) return { id: "my-list", label: "My List", detail: "Keep one title." };
+  if (films.length < 10) return { id: "ten-films", label: "Ten films", detail: `${films.length} of 10 films finished.` };
+  if (genres.size < 5) return { id: "five-genres", label: "Five genres", detail: `${genres.size} of 5 genres in this house.` };
+  return null;
+}

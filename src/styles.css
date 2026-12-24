@@ -1241,7 +1241,27 @@ html[data-theme="paper"] .house-ambient {
   overflow: visible;
 }
 
-.house-filters {
+.house-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 1.25rem;
+  margin: 0 0 0.85rem;
+  color: var(--color-cine-muted);
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+}
+.house-record p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.85rem;
+  margin: 0;
+}
+.house-record strong {
+  color: var(--color-cine-text);
+  font-weight: 600;
+}
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem 1.25rem;
@@ -1249,6 +1269,27 @@ html[data-theme="paper"] .house-ambient {
   margin: 0 0 0.65rem;
 }
 
+.house-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 1.25rem;
+  margin: 0 0 0.85rem;
+  color: var(--color-cine-muted);
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+}
+.house-record p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.85rem;
+  margin: 0;
+}
+.house-record strong {
+  color: var(--color-cine-text);
+  font-weight: 600;
+}
 .house-filters .house-sources {
   margin: 0;
 }
